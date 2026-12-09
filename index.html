@@ -61,6 +61,7 @@ img.prev{max-height:160px;width:auto;border-radius:10px;margin-bottom:8px}
 <div class="row"><button class="ghost" id="qe">Quick edit</button><button class="ghost" id="sa">Select all</button><button class="ghost" id="tools">Settings</button></div>
 
 <div id="cam" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column"><video id="cv" playsinline autoplay muted style="flex:1;min-height:0;width:100%;object-fit:cover"></video><div class="row" style="padding:12px;margin:0"><button class="ghost" id="cx">Cancel</button><button id="cs">Capture</button><button class="ghost" id="cf">Flip</button></div></div>
+<div id="crop" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column;align-items:center;justify-content:center"><div style="color:#fff;padding:8px">Drag on the photo to select the label text</div><canvas id="cc" style="touch-action:none;max-width:100%"></canvas><div class="row" style="padding:12px;width:100%;margin:0"><button class="ghost" id="crx">Cancel</button><button id="crg">Read selected area</button></div></div>
 <div class="sheet" id="sh"><div class="panel" id="pn"></div></div>
 
 <script>
@@ -97,8 +98,8 @@ $("fb").innerHTML=`<option value="All">All brands</option>`+bl.map(b=>`<option $
 $("fc").innerHTML=`<option value="All">All colors</option>`+cl.map(c=>`<option ${c===color?"selected":""}>${esc(c)}</option>`).join("");
 $("fr").style.display=bl.length||cl.length?"flex":"none";
 const q=$("q").value.toLowerCase().trim();
-const list=lastList=vis.filter(i=>(cat==="All"||i.cat===cat)&&(type==="All"||i.type===type)&&(brand==="All"||i.brand===brand)&&(color==="All"||i.color===color)&&(!q||i.name.toLowerCase().includes(q)||(i.sku||"").toLowerCase().includes(q)||(i.brand||"").toLowerCase().includes(q)||(i.color||"").toLowerCase().includes(q)));
-$("grid").innerHTML=list.map(i=>`<div class="card" data-id="${i.id}"><button class="pick ${sel.has(i.id)?"on":""}" data-p="${i.id}">${sel.has(i.id)?"✓":""}</button>${i.img?`<img src="${i.img}" alt="">`:`<div class="ph"><b>${esc(initials(i.name))}</b><span>No photo yet</span></div>`}<div class="t"><b>${esc(i.name)}</b><span>${[i.brand,i.color,i.type].filter(Boolean).map(esc).join(" · ")}</span><span style="display:block;color:var(--tileink);font-weight:600">${money(i.price)}</span></div></div>`).join("");
+const list=lastList=vis.filter(i=>(cat==="All"||i.cat===cat)&&(type==="All"||i.type===type)&&(brand==="All"||i.brand===brand)&&(color==="All"||i.color===color)&&(!q||i.name.toLowerCase().includes(q)||(i.sku||"").toLowerCase().includes(q)||(i.brand||"").toLowerCase().includes(q)||(i.color||"").toLowerCase().includes(q)||(i.desc||"").toLowerCase().includes(q)));
+$("grid").innerHTML=list.map(i=>`<div class="card" data-id="${i.id}"><button class="pick ${sel.has(i.id)?"on":""}" data-p="${i.id}">${sel.has(i.id)?"✓":""}</button>${i.img?`<img src="${i.img}" alt="">`:`<div class="ph"><b>${esc(initials(i.name))}</b><span>No photo yet</span></div>`}<div class="t"><b>${esc(i.name)}</b><span>${[i.brand,i.color,i.type].filter(Boolean).map(esc).join(" · ")}</span><span style="display:block;color:var(--tileink);font-weight:600">${i.variants&&i.variants.length?"from "+money(Math.min(...i.variants.map(v=>v.price))):money(i.price)}</span></div></div>`).join("");
 $("empty").style.display=vis.length?"none":"block";$("stg").checked=starterOn;
 $("n").textContent=sel.size;$("bar").classList.toggle("show",sel.size>0)}
 
@@ -115,34 +116,53 @@ c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d
 URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.7))};im.onerror=rej;im.src=u})}
 
 function form(it){const n=!it;it=it||{id:"i"+Date.now(),name:"",cat:cat==="All"?cats[0]:cat,price:"",sku:"",img:""};
-let img=it.img,big="";
-sheet(`<h3>${n?"Add item":"Edit item"}</h3><img class="prev" id="pv" ${img?`src="${img}"`:'style="display:none"'} alt="">
-<div class="row"><button class="ghost" id="tk" type="button">📷 Take photo</button><label class="lb" for="g">🖼️ From gallery</label></div><input id="f" class="vh" type="file" accept="image/*" capture="environment"><input id="g" class="vh" type="file" accept="image/*"><p class="mute" id="pe" style="margin:0 0 6px"></p><div id="scw" style="display:none"><label class="mute" style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" id="sct" style="width:auto"> Label scanner on</label><div id="scx"><label class="lb" for="g2" style="margin-bottom:6px">🖼️ Pick a gallery photo and scan it</label><input id="g2" class="vh" type="file" accept="image/*"><button class="ghost" id="scn" type="button" style="width:100%;margin-bottom:6px">🔍 Scan label (optional)</button></div></div><div id="sr"></div>
+let img=it.img||"",big="",imgs=it.imgs&&it.imgs.length?[...it.imgs]:(it.img?[it.img]:[]),bigs=[];
+sheet(`<h3>${n?"Add item":"Edit item"}</h3><div class="opts" id="ths"></div><img id="pv" style="display:none" alt="">
+<div class="row"><button class="ghost" id="tk" type="button">📷 Take photo</button><label class="lb" for="g">🖼️ From gallery</label></div><input id="f" class="vh" type="file" accept="image/*" capture="environment"><input id="g" class="vh" type="file" accept="image/*"><p class="mute" id="pe" style="margin:0 0 6px"></p><div id="scw" style="display:none"><label class="mute" style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" id="sct" style="width:auto"> Label scanner on</label><div id="scx"><label class="lb" for="g2" style="margin-bottom:6px">🖼️ Pick a gallery photo and scan it</label><input id="g2" class="vh" type="file" accept="image/*"><button class="ghost" id="sel" type="button" style="width:100%;margin-bottom:6px;display:none">Select an area of the photo to read</button><button class="ghost" id="scn" type="button" style="width:100%;margin-bottom:6px">🔍 Read text from photo</button></div></div><div id="sr"></div>
 <input id="nm" placeholder="Item name" value="${esc(it.name)}" style="margin-bottom:8px">
 <div class="row"><select id="ct">${cats.map(c=>`<option ${c===it.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>
 <select id="ty"></select></div><div class="row"><input id="pr" type="number" inputmode="decimal" placeholder="Price (GHS)" value="${it.price}"></div>
 <div class="row"><input id="br" list="brl" placeholder="Brand" value="${esc(it.brand||"")}"><input id="co" list="col" placeholder="Color" value="${esc(it.color||"")}"></div><datalist id="brl">${[...new Set(items.map(i=>i.brand).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join("")}</datalist><datalist id="col">${COLORS.map(c=>`<option value="${c}">`).join("")}</datalist>
 <input id="sk" placeholder="Code / SKU (optional)" value="${esc(it.sku||"")}" style="margin-bottom:10px">
+<textarea id="ds" rows="4" placeholder="Description: size in cm, material, details…" style="margin-bottom:8px">${esc(it.desc||"")}</textarea>
+<button type="button" class="ghost" id="mic" style="margin-bottom:8px">🎤 Dictate</button>
+<div class="mute">Sizes / variants with their own price (e.g. King, Queen)</div><div id="vl"></div><button type="button" class="ghost" id="va" style="margin:4px 0 10px">+ Add size / variant</button>
+<details style="margin-bottom:10px" ${(it.pieces||[]).length?"open":""}><summary class="mute">Set pieces (furniture: 1, 2, 3 seaters…)</summary><div class="mute" style="margin:4px 0">Each piece has a price and quantity. The total is worked out for you.</div><div id="pl"></div><div id="pt" class="mute"></div><button type="button" class="ghost" id="pa2" style="margin:4px 0">+ Add piece</button></details>
 <div class="row"><button id="sv">Save</button>${n?'<button class="ghost" id="sn">Save + next</button>':'<button class="warn" id="dl">Delete</button>'}</div>`);
 const fillTy=s=>{const l=types[$("ct").value]||[];$("ty").innerHTML=l.length?`<option value="">Type (optional)</option>`+l.map(t=>`<option ${t===s?"selected":""}>${esc(t)}</option>`).join(""):`<option value="">No types set</option>`};
 fillTy(it.type);$("ct").onchange=()=>fillTy("");
-const pickImg=auto=>async e=>{const f=e.target.files[0];if(!f)return;$("pe").textContent="Loading photo…";try{img=await compress(f);big=await compress(f,1280);$("pv").src=img;$("pv").style.display="block";$("pe").textContent="";if(auto){if(smp&&scanOn)setTimeout(()=>doScan(),50);else if(scanOn) $("pe").textContent="Photo added. Label scanning isn’t available in this view."}}catch(x){$("pe").textContent="Couldn’t read that photo. Try another one, or use Take photo."}e.target.value=""};
+const pickImg=auto=>async e=>{const f=e.target.files[0];if(!f)return;if(imgs.length>=4){$("pe").textContent="Up to 4 photos per item. Remove one first.";e.target.value="";return}$("pe").textContent="Loading photo…";try{img=await compress(f);big=await compress(f,1600);bigs.push(big);imgs.push(img);renderThumbs();$("pe").textContent="";if(auto){if(smp&&scanOn)setTimeout(()=>doScan(),50);else if(scanOn) $("pe").textContent="Photo added. Label scanning isn’t available in this view."}}catch(x){$("pe").textContent="Couldn’t read that photo. Try another one, or use Take photo."}e.target.value=""};
 const fillCt=v=>{$("ct").innerHTML=cats.map(c=>`<option ${c===v?"selected":""}>${esc(c)}</option>`).join("")};
 const ex=n=>cats.find(c=>c.toLowerCase()===String(n||"").toLowerCase());
 const showScan=r=>{
+if(r.size&&!$("ds").value.includes(r.size))$("ds").value=($("ds").value+"\nSize: "+r.size).trim();
 if(!$("nm").value.trim()&&r.name)$("nm").value=r.name;if(!$("br").value.trim()&&r.brand)$("br").value=r.brand;if(!$("co").value.trim()&&r.color)$("co").value=r.color;
 const m=ex(r.category);if(m){$("ct").value=m;fillTy(r.type)}
 const alts=[...new Set([m,...(r.similarCategories||[]).map(ex)].filter(Boolean))],nc=r.newCategory&&!ex(r.newCategory)?r.newCategory:"";
 const nt=r.newType&&!(types[$("ct").value]||[]).some(t=>t.toLowerCase()===String(r.newType).toLowerCase())?r.newType:"";
-$("sr").innerHTML=`<div class="mute">Text found (edit it, then tap Regroup):</div><textarea id="wt" rows="3">${esc(r.raw||r.words||"")}</textarea>${smp&&smp.local?`<button type="button" class="ghost" id="rg" style="margin:6px 0">Regroup from text</button>`:""}<div class="opts">${[...new Set((r.raw||r.words||"").split(/[^A-Za-z0-9]+/).filter(w=>w.length>2))].slice(0,14).map(w=>`<button type="button" class="chip" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div><div class="mute" style="margin-bottom:6px">Grouped: ${[r.name&&"Name: "+esc(r.name),r.brand&&"Brand: "+esc(r.brand),r.color&&"Color: "+esc(r.color),r.size&&"Size: "+esc(r.size),m&&"Category: "+esc(m)].filter(Boolean).join(" · ")||"nothing matched yet. Tap words above to add them to the name."}</div><div class="mute">Category options, tap to choose:</div><div class="opts">${alts.map(c=>`<button type="button" class="chip ${c===$("ct").value?"on":""}" data-sc="${esc(c)}">${esc(c)}${c===m?" (best match)":" (similar)"}</button>`).join("")}${nc?`<button type="button" class="chip" data-nc="${esc(nc)}">+ New: ${esc(nc)}</button>`:""}</div>${nt?`<div class="opts"><button type="button" class="chip" data-nt="${esc(nt)}">+ New type: ${esc(nt)}</button></div>`:""}`;
-$("sr").onclick=async e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.w){$("nm").value=($("nm").value+" "+b.dataset.w).trim();return}if(b.id==="rg"){showScan(groupText($("wt").value));return}
+$("sr").innerHTML=`<div class="mute">Text found (edit it, then tap Regroup):</div><textarea id="wt" rows="3">${esc(r.raw||r.words||"")}</textarea><div class="row" style="margin:6px 0">${smp&&smp.local?`<button type="button" class="ghost" id="rg">Regroup from text</button>`:""}<button type="button" class="ghost" data-ad="1">Add to description</button></div><div class="opts">${[...new Set((r.raw||r.words||"").split(/[^A-Za-z0-9]+/).filter(w=>w.length>2))].slice(0,14).map(w=>`<button type="button" class="chip" data-w="${esc(w)}">${esc(w)}</button>`).join("")}</div><div class="mute" style="margin-bottom:6px">Grouped: ${[r.name&&"Name: "+esc(r.name),r.brand&&"Brand: "+esc(r.brand),r.color&&"Color: "+esc(r.color),r.size&&"Size: "+esc(r.size),m&&"Category: "+esc(m)].filter(Boolean).join(" · ")||"nothing matched yet. Tap words above to add them to the name."}</div><div class="mute">Category options, tap to choose:</div><div class="opts">${alts.map(c=>`<button type="button" class="chip ${c===$("ct").value?"on":""}" data-sc="${esc(c)}">${esc(c)}${c===m?" (best match)":" (similar)"}</button>`).join("")}${nc?`<button type="button" class="chip" data-nc="${esc(nc)}">+ New: ${esc(nc)}</button>`:""}</div>${nt?`<div class="opts"><button type="button" class="chip" data-nt="${esc(nt)}">+ New type: ${esc(nt)}</button></div>`:""}`;
+$("sr").onclick=async e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.w){$("nm").value=($("nm").value+" "+b.dataset.w).trim();return}if(b.id==="rg"){showScan(groupText($("wt").value));return}if(b.dataset.ad){$("ds").value=($("ds").value+"\n"+$("wt").value).trim();return}
 if(b.dataset.sc){$("ct").value=b.dataset.sc;fillTy(b.dataset.sc===m?r.type:"")}
 if(b.dataset.nc){cats.push(b.dataset.nc);types[b.dataset.nc]=[];await saveCats();fillCt(b.dataset.nc);fillTy("")}
 if(b.dataset.nt){const c=$("ct").value;types[c]=[...(types[c]||[]),b.dataset.nt];await saveCats();fillTy(b.dataset.nt);b.remove()}
 [...$("sr").querySelectorAll("[data-sc]")].forEach(x=>x.classList.toggle("on",x.dataset.sc===$("ct").value))}};
+const renderThumbs=()=>{$("ths").innerHTML=imgs.map((s,i)=>`<span style="position:relative;display:inline-block"><img src="${s}" style="height:90px;border-radius:8px;display:block"><button type="button" data-rm="${i}" style="position:absolute;top:2px;right:2px;padding:2px 9px">×</button></span>`).join("")};
+$("ths").onclick=e=>{const b=e.target.closest("[data-rm]");if(!b)return;const i=+b.dataset.rm;imgs.splice(i,1);bigs.splice(i,1);img=imgs[0]||"";big=bigs[bigs.length-1]||"";renderThumbs()};renderThumbs();
+const rowV=(l,p)=>`<div class="row" data-vr style="align-items:center"><input data-vl placeholder="Size, e.g. King" value="${esc(l||"")}"><input data-vp type="number" inputmode="decimal" placeholder="Price" value="${p===undefined?"":p}"><button type="button" class="ghost" data-vx style="flex:none">×</button></div>`;
+(it.variants||[]).forEach(v=>$("vl").insertAdjacentHTML("beforeend",rowV(v.label,v.price)));
+$("va").onclick=()=>$("vl").insertAdjacentHTML("beforeend",rowV());
+$("vl").onclick=e=>{const x=e.target.closest("[data-vx]");if(x)x.closest("[data-vr]").remove()};
+const getVars=()=>[...$("vl").querySelectorAll("[data-vr]")].map(r=>({label:r.querySelector("[data-vl]").value.trim(),price:parseFloat(r.querySelector("[data-vp]").value)})).filter(v=>v.label&&v.price>=0);
+const rowP=(l,p,q)=>`<div class="row" data-pr2 style="align-items:center"><input data-pl placeholder="Piece, e.g. 3-seater" value="${esc(l||"")}"><input data-pp type="number" inputmode="decimal" placeholder="Price" value="${p===undefined?"":p}" style="flex:.8"><input data-pq type="number" inputmode="numeric" placeholder="Qty" value="${q||1}" style="flex:.5"><button type="button" class="ghost" data-px style="flex:none">×</button></div>`;
+const getPieces=()=>[...$("pl").querySelectorAll("[data-pr2]")].map(r=>({label:r.querySelector("[data-pl]").value.trim(),price:parseFloat(r.querySelector("[data-pp]").value),qty:parseInt(r.querySelector("[data-pq]").value)||1})).filter(p=>p.label&&p.price>=0);
+const updTot=()=>{const ps=getPieces();$("pt").textContent=ps.length?"Set total: "+money(ps.reduce((s,p)=>s+p.price*p.qty,0)):""};
+(it.pieces||[]).forEach(p=>$("pl").insertAdjacentHTML("beforeend",rowP(p.label,p.price,p.qty)));updTot();
+$("pa2").onclick=()=>$("pl").insertAdjacentHTML("beforeend",rowP());
+$("pl").onclick=e=>{const x=e.target.closest("[data-px]");if(x){x.closest("[data-pr2]").remove();updTot()}};$("pl").oninput=updTot;
+$("sel").onclick=()=>{const i=imgs.length-1;if(i<0){$("pe").textContent="Add a photo first.";return}cropRead(bigs[i]||imgs[i],async c=>{$("pe").textContent="";try{showScan(groupText(await ocrText(c)))}catch(e){$("pe").textContent="Couldn’t read that area. Check your internet and try again."}})};
 const applyScan=()=>{$("sct").checked=scanOn;$("scx").style.display=scanOn?"block":"none"};applyScan();$("sct").onchange=async e=>{scanOn=e.target.checked;try{await req(tx("meta","readwrite").put(scanOn,"scanOn"))}catch(x){}applyScan()};
-{const t=setInterval(()=>{if(smp){$("scw").style.display="block";clearInterval(t)}},500);setTimeout(()=>clearInterval(t),12000)}
-$("tk").onclick=()=>openCam(async d=>{try{big=d;img=await shrink(d);$("pv").src=img;$("pv").style.display="block";$("pe").textContent="";if(smp&&scanOn)setTimeout(()=>doScan(),50);else if(scanOn) $("pe").textContent="Photo added. Label scanning isn’t available in this view."}catch(x){$("pe").textContent="Couldn’t use that photo. Try again."}},()=>{$("pe").textContent="The camera is blocked in this view, so your phone’s own picker was opened instead. For the full camera, use the installed (offline) version.";$("f").click()});
+{const t=setInterval(()=>{if(smp){$("scw").style.display="block";$("sel").style.display=smp.local?"block":"none";clearInterval(t)}},500);setTimeout(()=>clearInterval(t),12000)}
+$("tk").onclick=()=>openCam(async d=>{try{if(imgs.length>=4)throw 0;big=d;img=await shrink(d);bigs.push(d);imgs.push(img);renderThumbs();$("pe").textContent="";if(smp&&scanOn)setTimeout(()=>doScan(),50);else if(scanOn) $("pe").textContent="Photo added. Label scanning isn’t available in this view."}catch(x){$("pe").textContent="Couldn’t use that photo. Try again."}},()=>{$("pe").textContent="The camera is blocked in this view, so your phone’s own picker was opened instead. For the full camera, use the installed (offline) version.";$("f").click()});
 const doScan=async()=>{if(!smp)return;if(!img){$("pe").textContent="Add a photo first, then scan.";return}
 const b=$("scn"),old=b.textContent;b.disabled=true;b.textContent="Reading label…";$("pe").textContent="";
 try{const cx=Object.fromEntries(cats.map(c=>[c,types[c]||[]])),bs=[...new Set(items.map(i=>i.brand).filter(Boolean))];
@@ -150,9 +170,19 @@ const r=await smp.json(`You read product photos for a home decor shop. Read any 
 showScan(r)}catch(e){const c=e&&e.code;$("pe").textContent=c==="not_granted"||c==="sampling_disabled"?"Scanning isn’t allowed here. You can still type the details.":c==="rate_limited"?"Too many scans. Wait a moment and try again.":c==="image_rejected"?"Claude couldn’t read that photo.":"Scan failed. Check your internet and try again."}
 b.disabled=false;b.textContent=old};$("scn").onclick=doScan;
 $("f").onchange=pickImg(true);$("g").onchange=pickImg(false);$("g2").onchange=pickImg(true);
-const go=async next=>{const p=parseFloat($("pr").value),nm=$("nm").value.trim();
+let micT=$("ds"),rec=null;
+$("nm").onfocus=()=>{micT=$("nm");if(!rec)$("mic").textContent="🎤 Dictate into name"};$("ds").onfocus=()=>{micT=$("ds");if(!rec)$("mic").textContent="🎤 Dictate into description"};
+$("mic").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){$("pe").textContent="Voice input isn’t available here. Tap the microphone on your keyboard instead.";return}
+if(rec){rec.stop();return}
+rec=new SR();rec.lang="en-GH";rec.interimResults=false;rec.continuous=true;$("mic").textContent="⏹ Stop listening";
+rec.onresult=e=>{let t="";for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)t+=e.results[i][0].transcript+" ";if(t)micT.value=(micT.value+" "+t).trim()};
+rec.onerror=e=>{$("pe").textContent="Voice input stopped ("+(e.error||"error")+"). You can use the microphone on your keyboard instead."};
+rec.onend=()=>{rec=null;$("mic").textContent="🎤 Dictate"};
+try{rec.start()}catch(x){rec=null}};
+const go=async next=>{const vs=getVars(),pcs=getPieces();if($("pr").value===""){if(pcs.length)$("pr").value=pcs.reduce((s,p)=>s+p.price*p.qty,0);else if(vs.length)$("pr").value=Math.min(...vs.map(v=>v.price))}const p=parseFloat($("pr").value),nm=$("nm").value.trim();
 if(!nm||!(p>=0)||$("pr").value===""){alert&&0;$("nm").style.borderColor=nm?"":"var(--warn)";$("pr").style.borderColor=$("pr").value?"":"var(--warn)";return}
-await saveItem({...it,name:nm,cat:$("ct").value,type:$("ty").value,brand:$("br").value.trim(),color:$("co").value.trim(),price:p,sku:$("sk").value.trim(),img});render();next?form():close()};
+await saveItem({...it,name:nm,cat:$("ct").value,type:$("ty").value,brand:$("br").value.trim(),color:$("co").value.trim(),price:p,sku:$("sk").value.trim(),img:imgs[0]||"",imgs,desc:$("ds").value.trim(),variants:vs,pieces:pcs});render();next?form():close()};
 $("sv").onclick=()=>go(false);if($("sn"))$("sn").onclick=()=>go(true);
 if($("dl"))$("dl").onclick=()=>{$("dl").textContent="Tap again to delete";$("dl").onclick=async()=>{await delItem(it.id);render();close()}}}
 
@@ -169,8 +199,8 @@ $("ca").oninput=()=>{$("cp").value="";const a=parseFloat($("ca").value);$("cr").
 $("grid").onclick=e=>{const p=e.target.closest("[data-p]");
 if(p){const id=p.dataset.p;sel.has(id)?sel.delete(id):sel.add(id);render();return}
 const c=e.target.closest(".card");if(!c)return;const it=items.find(x=>x.id===c.dataset.id);
-priceSheet(it.name,it.price,`${it.img?`<img class="prev" src="${it.img}" alt="">`:""}<div class="mute">${esc([it.cat,it.type,it.brand,it.color,it.sku].filter(Boolean).join(" · "))}</div>`);
-const b=document.createElement("button");b.className="ghost";b.textContent="Edit item";b.style.cssText="width:100%;margin-top:8px";b.onclick=()=>form(it);$("pn").appendChild(b)};
+showItem(it,0);void(`${it.img?`<img class="prev" src="${it.img}" alt="">`:""}<div class="mute">${esc([it.cat,it.type,it.brand,it.color,it.sku].filter(Boolean).join(" · "))}</div>`);
+};
 
 $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){cat=c.dataset.c;type="All";render()}};
 $("tchips").onclick=e=>{const c=e.target.closest(".chip");if(c){type=c.dataset.t;render()}};$("fb").onchange=e=>{brand=e.target.value;render()};$("fc").onchange=e=>{color=e.target.value;render()};$("q").oninput=render;$("add").onclick=()=>form();$("clr").onclick=()=>{sel.clear();render()};
@@ -303,7 +333,7 @@ sheet(`<h3>Quick edit (${l.length} items)</h3><div class="mute" style="margin-bo
 let ph=null;
 $("qc").onclick=()=>{close();render()};
 $("ql").onclick=e=>{const p=e.target.closest("[data-ph]");if(p){ph=p;$("qf").click()}};
-$("qf").onchange=async e=>{const f=e.target.files[0];if(!f||!ph)return;const d=await compress(f),it=items.find(x=>x.id===ph.dataset.ph);it.img=d;await saveItem(it);ph.src=d;e.target.value=""};
+$("qf").onchange=async e=>{const f=e.target.files[0];if(!f||!ph)return;const d=await compress(f),it=items.find(x=>x.id===ph.dataset.ph);it.img=d;if(it.imgs&&it.imgs.length)it.imgs[0]=d;else it.imgs=[d];await saveItem(it);ph.src=d;e.target.value=""};
 $("ql").onchange=async e=>{const t=e.target.closest("[data-pr]");if(!t)return;const v=parseFloat(t.value);if(!(v>=0))return;const it=items.find(x=>x.id===t.dataset.pr);it.price=v;await saveItem(it)};
 $("pa").onclick=async()=>{const p=parseFloat($("pc").value);if(isNaN(p))return;if($("pa").dataset.s!=="1"){$("pa").dataset.s="1";$("pa").textContent="Tap again to confirm";return}
 for(const it of l){it.price=Math.round(it.price*(1+p/100)*100)/100;await saveItem(it)}quick()}}
@@ -316,7 +346,23 @@ camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:ca
 $("cv").srcObject=camStream;$("cam").style.display="flex";
 $("cx").onclick=stop;
 $("cf").onclick=()=>{stop();camFace=camFace==="environment"?"user":"environment";openCam(cb,onFail)};
-$("cs").onclick=()=>{const v=$("cv");if(!v.videoWidth)return;const c=document.createElement("canvas"),s=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const d=c.toDataURL("image/jpeg",.8);stop();cb(d)}}catch(e){stop();onFail(e)}}
+$("cs").onclick=()=>{const v=$("cv");if(!v.videoWidth)return;const c=document.createElement("canvas"),s=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);c.getContext("2d").drawImage(v,0,0,c.width,c.height);const d=c.toDataURL("image/jpeg",.8);stop();cb(d)}}catch(e){stop();onFail(e)}}
+function prep(src){const w=src.width,h=src.height,sc=Math.min(3,Math.max(1,1800/Math.max(w,h))),c=document.createElement("canvas");c.width=Math.round(w*sc);c.height=Math.round(h*sc);const x=c.getContext("2d");x.drawImage(src,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height),a=d.data;let lo=255,hi=0;for(let i=0;i<a.length;i+=4){const g=.299*a[i]+.587*a[i+1]+.114*a[i+2];a[i]=a[i+1]=a[i+2]=g;if(g<lo)lo=g;if(g>hi)hi=g}const k=255/Math.max(1,hi-lo);for(let i=0;i<a.length;i+=4){const g=Math.max(0,Math.min(255,(a[i]-lo)*k));a[i]=a[i+1]=a[i+2]=g}x.putImageData(d,0,0);return c}
+function cropRead(src,cb){const im=new Image();im.onload=()=>{const cv=$("cc"),W=Math.min(innerWidth-24,700),s=W/im.width;cv.width=W;cv.height=Math.round(im.height*s);const x=cv.getContext("2d");let r=null,st=null;
+const draw=()=>{x.drawImage(im,0,0,cv.width,cv.height);if(r){x.strokeStyle="#3f3";x.lineWidth=3;x.strokeRect(r.x,r.y,r.w,r.h)}};draw();
+const pt=e=>{const b=cv.getBoundingClientRect();return {x:(e.clientX-b.left)*cv.width/b.width,y:(e.clientY-b.top)*cv.height/b.height}};
+cv.onpointerdown=e=>{st=pt(e);cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!st)return;const p=pt(e);r={x:Math.min(st.x,p.x),y:Math.min(st.y,p.y),w:Math.abs(p.x-st.x),h:Math.abs(p.y-st.y)};draw()};
+cv.onpointerup=()=>{st=null};
+$("crop").style.display="flex";$("crx").onclick=()=>{$("crop").style.display="none"};
+$("crg").onclick=()=>{$("crop").style.display="none";const rr=r&&r.w>10&&r.h>10?r:{x:0,y:0,w:cv.width,h:cv.height},k=1/s,c=document.createElement("canvas");c.width=Math.round(rr.w*k);c.height=Math.round(rr.h*k);c.getContext("2d").drawImage(im,rr.x*k,rr.y*k,rr.w*k,rr.h*k,0,0,c.width,c.height);cb(c)}};im.src=src}
+function showItem(it,vi){const vs=it.variants||[],ps=it.pieces||[],tot=ps.reduce((s,p)=>s+p.price*(p.qty||1),0),base=vs.length?vs[vi].price:(ps.length?tot:it.price),ims=it.imgs&&it.imgs.length?it.imgs:(it.img?[it.img]:[]);
+const gal=ims.length?`<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${ims.map(s=>`<img src="${s}" style="height:150px;border-radius:10px;flex:none">`).join("")}</div>`:"";
+const vch=vs.length?`<div class="opts">${vs.map((v,i)=>`<button type="button" class="chip ${i===vi?"on":""}" data-vi="${i}">${esc(v.label)} · ${money(v.price)}</button>`).join("")}</div>`:"";
+const pl=ps.length?`<table class="tbl">${ps.map(p=>`<tr><td>${esc(p.label)}${p.qty>1?" × "+p.qty:""}</td><td>${money(p.price*(p.qty||1))}</td></tr>`).join("")}<tr><td><b>Total set</b></td><td>${money(tot)}</td></tr></table>`:"";
+priceSheet(it.name+(vs.length?" · "+vs[vi].label:""),base,gal+`<div class="mute">${esc([it.cat,it.type,it.brand,it.color,it.sku].filter(Boolean).join(" · "))}</div>`+(it.desc?`<p style="white-space:pre-wrap">${esc(it.desc)}</p>`:"")+vch+pl);
+const b=document.createElement("button");b.className="ghost";b.textContent="Edit item";b.style.cssText="width:100%;margin-top:8px";b.onclick=()=>form(it);$("pn").appendChild(b);
+$("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.dataset.vi))}
 $("stg").onchange=e=>setStarter(e.target.checked);
 async function setStarter(on){starterOn=on;try{await req(tx("meta","readwrite").put(on,"starterOn"))}catch(e){}if(on)await loadStarter();if($("so"))$("so").checked=on;if($("ls"))$("ls").style.display=on?"":"none";render()}
 function toast(t){let d=$("toast");if(!d){d=document.createElement("div");d.id="toast";d.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--warn);color:#fff;padding:12px;border-radius:10px;z-index:9;font-size:14px";document.body.appendChild(d)}d.textContent=t;d.style.display="block";setTimeout(()=>{d.style.display="none"},5000)}
@@ -331,7 +377,7 @@ function loadScript(u){return new Promise((res,rej)=>{if(window.Tesseract)return
 async function ocrText(blob){if($("pe"))$("pe").textContent="Loading the text reader (first time only, needs internet)…";
 await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
 const w=await Tesseract.createWorker("eng",1,{logger:m=>{if($("pe")&&m.status==="recognizing text")$("pe").textContent="Reading label… "+Math.round(m.progress*100)+"%"}});
-await w.setParameters({tessedit_pageseg_mode:"11"});const r=await w.recognize(blob);try{await w.terminate()}catch(e){}
+await w.setParameters({tessedit_pageseg_mode:"11"});const r=await w.recognize(prep(blob instanceof Blob?await createImageBitmap(blob):blob));try{await w.terminate()}catch(e){}
 return r.data.text||""}
 const SYN={pillow:["Pillow","Bedding","Bedroom"],towel:["Towel","Towels","Bathroom"],curtain:["Curtains","Living Room"],duvet:["Duvet cover","Bedding","Bedroom"],comforter:["Comforter set","Bedding","Bedroom"],bedsheet:["Bedsheets","Bedding","Bedroom"],sheet:["Bedsheets","Bedding","Bedroom"],bedspread:["Bedspread","Bedding","Bedroom"],blanket:["Blanket","Bedding","Bedroom"],rug:["Rug","Rugs","Living Room"],cushion:["Cushion","Living Room"],mirror:["Mirrors","Wall decor"],robe:["Bathrobe","Bathroom","Towels"],mat:["Bath mat","Bathroom"],sofa:["Sofa","Furniture","Living Room"],lamp:["Lighting"],light:["Lighting"],shelf:["Shelving","Furniture"],tray:["Tray","Kitchen"],vase:["Wall decor","Decor"]};
 async function ocrJson(prompt,o){return groupText(await ocrText(o.images[0]))}
