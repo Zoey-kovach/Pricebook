@@ -74,6 +74,7 @@ html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!importan
 <label class="mute" style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="stg" style="width:auto"> Show Maydan starter items</label>
 <div class="chips" id="chips"></div>
 <div class="chips" id="tchips"></div>
+<div class="row"><select id="fs"><option value="def">Sort: default</option><option value="new">Newest added</option><option value="old">Oldest added</option><option value="edit">Recently edited</option><option value="az">Name A to Z</option><option value="lo">Price low to high</option><option value="hi">Price high to low</option></select><select id="fh"><option value="all">Show: everything</option><option value="attn">Needs attention</option><option value="nophoto">No photo</option><option value="noprice">No price</option><option value="nodesc">No description</option><option value="new7">Added last 7 days</option><option value="edit7">Edited last 7 days</option><option value="mine">My own items</option></select></div>
 <div class="row" id="fr" style="display:none"><select id="fb"></select><select id="fc"></select></div>
 <div class="grid" id="grid"></div>
 <p class="mute" id="empty" style="display:none">No items yet. Tap “+ Add item”, snap a photo, enter name and price.</p>
@@ -82,6 +83,7 @@ html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!importan
 
 <div id="cam" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column"><video id="cv" playsinline autoplay muted style="flex:1;min-height:0;width:100%;object-fit:cover"></video><div class="row" style="padding:12px;margin:0"><button class="ghost" id="cx">Cancel</button><button id="cs">Capture</button><button class="ghost" id="cf">Flip</button></div></div>
 <div id="crop" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column;align-items:center;justify-content:center"><div style="color:#fff;padding:8px">Drag on the photo to select the label text</div><canvas id="cc" style="touch-action:none;max-width:100%"></canvas><div class="row" style="padding:12px;width:100%;margin:0"><button class="ghost" id="crx">Cancel</button><button id="crg">Read selected area</button></div></div>
+<div id="lens" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column"><div style="color:#fff;padding:8px;font-size:14px">Tap words to select them. Drag across words to select a phrase.</div><div style="flex:1;min-height:0;overflow:auto;display:flex;justify-content:center"><div id="lc" style="position:relative;touch-action:none"></div></div><div id="lsel" style="color:#fff;padding:6px 10px;font-size:15px;min-height:30px"></div><div class="row" style="padding:8px 12px;margin:0;flex-wrap:wrap"><button id="ln">→ Name</button><button id="lb2">→ Brand</button><button id="ld">→ Description</button><button id="lp">→ Price</button></div><div class="row" style="padding:0 12px 12px;margin:0"><button class="ghost" id="lx">Close</button><button class="ghost" id="lcl">Clear</button></div></div>
 <div class="sheet" id="sh"><div class="panel" id="pn"></div></div>
 
 <script>
@@ -90,7 +92,7 @@ const DEF_CATS=["Towels","Mirrors","Wall decor","Furniture","Rugs","Lighting","B
 const DISC=[10,20,30,40];
 const COLORS=["White","Black","Grey","Beige","Cream","Brown","Gold","Silver","Blue","Navy","Green","Red","Pink","Yellow","Orange","Purple","Multicolor"];
 const DEF_TYPES={"Towels":["Bath towel","Hand towel","Face cloth","Beach towel"],"Mirrors":["Wall mirror","Floor mirror","Vanity mirror"],"Wall decor":["Frames","Wall art","Clocks","Shelves"],"Furniture":["Chairs","Tables","Cabinets","Stools"],"Rugs":["Small","Large","Runner"]};
-let items=[],cats=[],types={},cat="All",type="All",brand="All",color="All",sel=new Set(),lastList=[],starterOn=false,scanOn=true,lastFk="",smp=null,db;
+let items=[],cats=[],types={},cat="All",type="All",brand="All",color="All",sel=new Set(),lastList=[],starterOn=false,scanOn=true,lastFk="",fShow="all",fSort="def",smp=null,db;
 const $=id=>document.getElementById(id);
 const money=n=>"GHS "+(Math.round(n*100)/100).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const initials=n=>n.replace(/[^A-Za-z0-9 ]/g,"").split(" ").filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join("");
@@ -118,9 +120,10 @@ $("fb").innerHTML=`<option value="All">All brands</option>`+bl.map(b=>`<option $
 $("fc").innerHTML=`<option value="All">All colors</option>`+cl.map(c=>`<option ${c===color?"selected":""}>${esc(c)}</option>`).join("");
 $("fr").style.display=bl.length||cl.length?"flex":"none";
 const q=$("q").value.toLowerCase().trim();
-const list=lastList=vis.filter(i=>(cat==="All"||i.cat===cat)&&(type==="All"||i.type===type)&&(brand==="All"||i.brand===brand)&&(color==="All"||i.color===color)&&(!q||i.name.toLowerCase().includes(q)||(i.sku||"").toLowerCase().includes(q)||(i.brand||"").toLowerCase().includes(q)||(i.color||"").toLowerCase().includes(q)||(i.desc||"").toLowerCase().includes(q)));
-const fk=[cat,type,brand,color,q,vis.length].join("|"),an=fk!==lastFk;lastFk=fk;
+const list=lastList=applyFS(vis.filter(i=>(cat==="All"||i.cat===cat)&&(type==="All"||i.type===type)&&(brand==="All"||i.brand===brand)&&(color==="All"||i.color===color)&&(!q||i.name.toLowerCase().includes(q)||(i.sku||"").toLowerCase().includes(q)||(i.brand||"").toLowerCase().includes(q)||(i.color||"").toLowerCase().includes(q)||(i.desc||"").toLowerCase().includes(q))));
+const fk=[cat,type,brand,color,q,vis.length,fShow,fSort].join("|"),an=fk!==lastFk;lastFk=fk;
 $("grid").innerHTML=list.map((i,ix)=>`<div class="card${an?" an":""}" data-id="${i.id}" style="--i:${Math.min(ix,14)}"><button class="pick ${sel.has(i.id)?"on":""}" data-p="${i.id}">${sel.has(i.id)?"✓":""}</button>${i.img?`<img src="${i.img}" alt="">`:`<div class="ph"><b>${esc(initials(i.name))}</b><span>No photo yet</span></div>`}<div class="t"><b>${esc(i.name)}</b><span>${[i.brand,i.color,i.type].filter(Boolean).map(esc).join(" · ")}</span><span style="display:block;color:var(--tileink);font-weight:600">${i.variants&&i.variants.length?"from "+money(Math.min(...i.variants.map(v=>v.price))):money(i.price)}</span></div></div>`).join("");
+if(!list.length&&vis.length)$("grid").innerHTML='<p class="mute" style="grid-column:1/-1">No items match these filters.</p>';
 $("empty").style.display=vis.length?"none":"block";$("stg").checked=starterOn;
 $("n").textContent=sel.size;$("bar").classList.toggle("show",sel.size>0)}
 
@@ -142,7 +145,7 @@ URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.7))};im.onerror=rej;im.src=
 function form(it){const n=!it;it=it||{id:"i"+Date.now(),name:"",cat:cat==="All"?cats[0]:cat,price:"",sku:"",img:""};
 let img=it.img||"",big="",imgs=it.imgs&&it.imgs.length?[...it.imgs]:(it.img?[it.img]:[]),bigs=[];
 sheet(`<h3>${n?"Add item":"Edit item"}</h3><div class="opts" id="ths"></div><img id="pv" style="display:none" alt="">
-<div class="row"><button class="ghost" id="tk" type="button">📷 Take photo</button><label class="lb" for="g">🖼️ From gallery</label></div><input id="f" class="vh" type="file" accept="image/*" capture="environment"><input id="g" class="vh" type="file" accept="image/*"><p class="mute" id="pe" style="margin:0 0 6px"></p><div id="scw" style="display:none"><label class="mute" style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" id="sct" style="width:auto"> Label scanner on</label><div id="scx"><label class="lb" for="g2" style="margin-bottom:6px">🖼️ Pick a gallery photo and scan it</label><input id="g2" class="vh" type="file" accept="image/*"><button class="ghost" id="sel" type="button" style="width:100%;margin-bottom:6px;display:none">Select an area of the photo to read</button><button class="ghost" id="scn" type="button" style="width:100%;margin-bottom:6px">🔍 Read text from photo</button></div></div><div id="sr"></div>
+<div class="row"><button class="ghost" id="tk" type="button">📷 Take photo</button><label class="lb" for="g">🖼️ From gallery</label></div><input id="f" class="vh" type="file" accept="image/*" capture="environment"><input id="g" class="vh" type="file" accept="image/*"><p class="mute" id="pe" style="margin:0 0 6px"></p><div id="scw" style="display:none"><label class="mute" style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" id="sct" style="width:auto"> Label scanner on</label><div id="scx"><label class="lb" for="g2" style="margin-bottom:6px">🖼️ Pick a gallery photo and scan it</label><input id="g2" class="vh" type="file" accept="image/*"><button class="ghost" id="sel" type="button" style="width:100%;margin-bottom:6px;display:none">Select an area of the photo to read</button><button class="ghost" id="lns" type="button" style="width:100%;margin-bottom:6px">Tap words on the photo to select text</button><button class="ghost" id="scn" type="button" style="width:100%;margin-bottom:6px">🔍 Read text from photo</button></div></div><div id="sr"></div>
 <input id="nm" placeholder="Item name" value="${esc(it.name)}" style="margin-bottom:8px">
 <div class="row"><select id="ct">${cats.map(c=>`<option ${c===it.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>
 <select id="ty"></select></div><div class="row"><input id="pr" type="number" inputmode="decimal" placeholder="Price (GHS)" value="${it.price}"></div>
@@ -151,7 +154,7 @@ sheet(`<h3>${n?"Add item":"Edit item"}</h3><div class="opts" id="ths"></div><img
 <textarea id="ds" rows="4" placeholder="Description: size in cm, material, details…" style="margin-bottom:8px">${esc(it.desc||"")}</textarea>
 <div class="row"><button type="button" class="ghost" id="srt" style="margin-bottom:8px">Sort text into categories</button><button type="button" class="ghost" id="mic" style="margin-bottom:8px">🎤 Dictate</button></div>
 <div class="mute">Sizes / variants with their own price (e.g. King, Queen)</div><div id="vl"></div><button type="button" class="ghost" id="va" style="margin:4px 0 10px">+ Add size / variant</button>
-<details style="margin-bottom:10px" ${(it.pieces||[]).length?"open":""}><summary class="mute">Set pieces (furniture: 1, 2, 3 seaters…)</summary><div class="mute" style="margin:4px 0">Each piece has a price and quantity. The total is worked out for you.</div><div id="pl"></div><div id="pt" class="mute"></div><button type="button" class="ghost" id="pa2" style="margin:4px 0">+ Add piece</button></details>
+<details style="margin-bottom:10px" ${(it.pieces||[]).length?"open":""}><summary class="mute">Set pieces (furniture: 1, 2, 3 seaters…)</summary><div class="mute" style="margin:4px 0">Each piece has a price and quantity. The total is worked out for you.</div><div id="pl"></div><div id="pt" class="mute"></div><button type="button" class="ghost" id="pa2" style="margin:4px 0">+ Add piece</button><button type="button" class="ghost" id="ps3" style="margin:4px 0 4px 6px">+ Sofa set: 1, 2, 3-seater</button></details>
 <div class="row"><button id="sv">Save</button>${n?'<button class="ghost" id="sn">Save + next</button>':'<button class="warn" id="dl">Delete</button>'}</div>`);
 const fillTy=s=>{const l=types[$("ct").value]||[];$("ty").innerHTML=l.length?`<option value="">Type (optional)</option>`+l.map(t=>`<option ${t===s?"selected":""}>${esc(t)}</option>`).join(""):`<option value="">No types set</option>`};
 fillTy(it.type);$("ct").onchange=()=>fillTy("");
@@ -183,7 +186,9 @@ const getPieces=()=>[...$("pl").querySelectorAll("[data-pr2]")].map(r=>({label:r
 const updTot=()=>{const ps=getPieces();$("pt").textContent=ps.length?"Set total: "+money(ps.reduce((s,p)=>s+p.price*p.qty,0)):""};
 (it.pieces||[]).forEach(p=>$("pl").insertAdjacentHTML("beforeend",rowP(p.label,p.price,p.qty)));updTot();
 $("pa2").onclick=()=>$("pl").insertAdjacentHTML("beforeend",rowP());
+$("ps3").onclick=()=>{["1-seater","2-seater","3-seater"].forEach(l=>$("pl").insertAdjacentHTML("beforeend",rowP(l)));updTot();const f=$("pl").querySelector("[data-pp]");if(f)f.focus()};
 $("pl").onclick=e=>{const x=e.target.closest("[data-px]");if(x){x.closest("[data-pr2]").remove();updTot()}};$("pl").oninput=updTot;
+$("lns").onclick=()=>{const i=imgs.length-1;if(i<0){$("pe").textContent="Add a photo first.";return}openLens(bigs[i]||imgs[i])};
 $("sel").onclick=()=>{const i=imgs.length-1;if(i<0){$("pe").textContent="Add a photo first.";return}cropRead(bigs[i]||imgs[i],async c=>{$("pe").textContent="";try{showScan(groupText(await ocrText(c)))}catch(e){$("pe").textContent="Couldn’t read that area. Check your internet and try again."}})};
 const applyScan=()=>{$("sct").checked=scanOn;$("scx").style.display=scanOn?"block":"none"};applyScan();$("sct").onchange=async e=>{scanOn=e.target.checked;try{await req(tx("meta","readwrite").put(scanOn,"scanOn"))}catch(x){}applyScan()};
 {const t=setInterval(()=>{if(smp){$("scw").style.display="block";$("sel").style.display=smp.local?"block":"none";clearInterval(t)}},500);setTimeout(()=>clearInterval(t),12000)}
@@ -191,8 +196,8 @@ $("tk").onclick=()=>openCam(async d=>{try{if(imgs.length>=4)throw 0;big=d;img=aw
 const doScan=async()=>{if(!smp)return;if(!img){$("pe").textContent="Add a photo first, then scan.";return}
 const b=$("scn"),old=b.textContent;b.disabled=true;b.textContent="Reading label…";$("pe").textContent="";
 try{const cx=Object.fromEntries(cats.map(c=>[c,types[c]||[]])),bs=[...new Set(items.map(i=>i.brand).filter(Boolean))];
-const r=await smp.json(`You read product photos for a home decor shop. Read any printed words on the product, its label or packaging. Existing categories with their types: ${JSON.stringify(cx)}. Existing brands: ${JSON.stringify(bs)}. Reply with JSON only, no other text: {"words":"short text you could read, or empty","name":"short product name","brand":"brand or empty","color":"main color or empty","category":"the best-fitting EXISTING category exactly as written, or empty","type":"an existing type of that category, or empty","similarCategories":["up to 2 other existing categories that could also fit"],"newCategory":"a new category name only if no existing one fits, else empty","newType":"a new type name if useful, else empty"}`,{images:[toBlob(big||img)],modelTier:"quick",cache:false});
-showScan(r)}catch(e){const c=e&&e.code;$("pe").textContent=c==="not_granted"||c==="sampling_disabled"?"Scanning isn’t allowed here. You can still type the details.":c==="rate_limited"?"Too many scans. Wait a moment and try again.":c==="image_rejected"?"Claude couldn’t read that photo.":"Scan failed. Check your internet and try again."}
+const r=await smp.json(`You read product photos for a home decor shop. Read any printed words on the product, its label or packaging. Existing categories with their types: ${JSON.stringify(cx)}. Existing brands: ${JSON.stringify(bs)}. Reply with JSON only, no other text: {"words":"short text you could read, or empty","size":"dimensions or size words seen, or empty","price":"price as a plain number if one is printed, else empty","name":"short product name","brand":"brand or empty","color":"main color or empty","category":"the best-fitting EXISTING category exactly as written, or empty","type":"an existing type of that category, or empty","similarCategories":["up to 2 other existing categories that could also fit"],"newCategory":"a new category name only if no existing one fits, else empty","newType":"a new type name if useful, else empty"}`,{images:[toBlob(big||img)],modelTier:"quick",cache:false});
+showScan(r)}catch(e){const c=e&&e.code;$("pe").textContent=e&&e.apiMsg?"Smart scan error: "+e.apiMsg:c==="not_granted"||c==="sampling_disabled"?"Scanning isn’t allowed here. You can still type the details.":c==="rate_limited"?"Too many scans. Wait a moment and try again.":c==="image_rejected"?"Claude couldn’t read that photo.":"Scan failed. Check your internet and try again."}
 b.disabled=false;b.textContent=old};$("scn").onclick=doScan;
 $("f").onchange=pickImg(true);$("g").onchange=pickImg(false);$("g2").onchange=pickImg(true);
 let micT=$("ds"),rec=null;
@@ -208,7 +213,7 @@ rec.onend=()=>{rec=null;$("mic").textContent="🎤 Dictate"};
 try{rec.start()}catch(x){rec=null}};
 const go=async next=>{const vs=getVars(),pcs=getPieces();if($("pr").value===""){if(pcs.length)$("pr").value=pcs.reduce((s,p)=>s+p.price*p.qty,0);else if(vs.length)$("pr").value=Math.min(...vs.map(v=>v.price))}const p=parseFloat($("pr").value),nm=$("nm").value.trim();
 if(!nm||!(p>=0)||$("pr").value===""){alert&&0;$("nm").style.borderColor=nm?"":"var(--warn)";$("pr").style.borderColor=$("pr").value?"":"var(--warn)";return}
-await saveItem({...it,name:nm,cat:$("ct").value,type:$("ty").value,brand:$("br").value.trim(),color:$("co").value.trim(),price:p,sku:$("sk").value.trim(),img:imgs[0]||"",imgs,desc:$("ds").value.trim(),variants:vs,pieces:pcs});render();next?form():close()};
+await saveItem({...it,updated:Date.now(),created:it.created||Date.now(),name:nm,cat:$("ct").value,type:$("ty").value,brand:$("br").value.trim(),color:$("co").value.trim(),price:p,sku:$("sk").value.trim(),img:imgs[0]||"",imgs,desc:$("ds").value.trim(),variants:vs,pieces:pcs});render();next?form():close()};
 $("sv").onclick=()=>go(false);if($("sn"))$("sn").onclick=()=>go(true);
 if($("dl"))$("dl").onclick=()=>{$("dl").textContent="Tap again to delete";$("dl").onclick=()=>guard(async()=>{await delItem(it.id);render();close()})}}
 
@@ -229,11 +234,13 @@ showItem(it,0);void(`${it.img?`<img class="prev" src="${it.img}" alt="">`:""}<di
 };
 
 $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){cat=c.dataset.c;type="All";render()}};
-$("tchips").onclick=e=>{const c=e.target.closest(".chip");if(c){type=c.dataset.t;render()}};$("fb").onchange=e=>{brand=e.target.value;render()};$("fc").onchange=e=>{color=e.target.value;render()};$("q").oninput=render;$("add").onclick=()=>form();$("clr").onclick=()=>{sel.clear();render()};
+$("tchips").onclick=e=>{const c=e.target.closest(".chip");if(c){type=c.dataset.t;render()}};$("fs").onchange=e=>{fSort=e.target.value;render()};$("fh").onchange=e=>{fShow=e.target.value;render()};
+$("fb").onchange=e=>{brand=e.target.value;render()};$("fc").onchange=e=>{color=e.target.value;render()};$("q").oninput=render;$("add").onclick=()=>form();$("clr").onclick=()=>{sel.clear();render()};
 $("bundle").onclick=()=>{const l=items.filter(i=>sel.has(i.id));const t=l.reduce((s,i)=>s+i.price,0);
 priceSheet(`Bundle of ${l.length} items`,t,`<div class="mute">${l.map(i=>esc(i.name)).join(", ")}</div>`)};
 
 $("tools").onclick=()=>{sheet(`<h3>Starter catalog</h3><div class="mute" style="margin-bottom:6px">Loads 92 Maydan items from maydanhome.com with their website prices in GHS. No photos, so add your own. Safe to tap again: items you already have are not overwritten.</div><label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="checkbox" id="so" ${starterOn?"checked":""} style="width:auto"> Show the Maydan starter items</label><button id="ls" style="width:100%;margin-bottom:6px;${starterOn?"":"display:none"}">Load Maydan starter items</button><p class="mute" id="lm"></p>
+<h3>Smart scan with your own key (optional)</h3><div class="mute" style="margin-bottom:6px">Reads labels the way Claude does, so it understands names, prices and categories. The key stays on this phone only. Free option: a Gemini key from aistudio.google.com. Or a Claude API key from console.anthropic.com (pay per scan).</div><select id="aip"><option value="gemini">Gemini (free key)</option><option value="claude">Claude API key</option></select><input id="aik" type="password" placeholder="Paste key (empty = off)" style="margin:6px 0"><button id="ais" class="ghost" style="width:100%">Save key</button><p class="mute" id="aim"></p>
 <h3>Animations</h3><label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="checkbox" id="anm" ${document.documentElement.classList.contains("noanim")?"":"checked"} style="width:auto"> Movement and effects on</label>
 <h3>Categories and types</h3><div class="mute" style="margin-bottom:6px">One category per line. Put its types after a colon, separated by commas. Example: Towels: Bath towel, Hand towel</div>
 <textarea id="ca2" rows="9">${esc(cats.map(c=>c+((types[c]||[]).length?": "+types[c].join(", "):"")).join("\n"))}</textarea><button id="sc" style="margin:8px 0">Save categories</button>
@@ -242,6 +249,8 @@ $("tools").onclick=()=>{sheet(`<h3>Starter catalog</h3><div class="mute" style="
 <textarea id="bk" rows="5"></textarea><div class="row" style="margin-top:8px"><button class="ghost" id="mk">Create backup text</button><button id="rs">Restore from text</button></div>
 <p class="mute" id="ms"></p><button class="ghost" id="cl2" style="width:100%">Close</button>`);
 $("cl2").onclick=close;
+$("aip").value=aiProv;$("aik").value=aiKey;
+$("ais").onclick=()=>{aiProv=$("aip").value;aiKey=$("aik").value.trim();try{localStorage.setItem("pb-ai",JSON.stringify({p:aiProv,k:aiKey}))}catch(x){}if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};$("aim").textContent=aiKey?"Smart scan is on. Scans now use "+(aiProv==="claude"?"Claude":"Gemini")+".":"Smart scan is off. Using the basic text reader."};
 $("anm").onchange=e=>{document.documentElement.classList.toggle("noanim",!e.target.checked);try{localStorage.setItem("pb-anim",e.target.checked?"1":"0")}catch(x){}};
 $("cpw").onclick=async()=>{const h=await getPw();if(!h)newPw(null);else askPw(h,async()=>newPw(null),"Enter your current password","Continue")};
 $("so").onchange=e=>setStarter(e.target.checked);
@@ -362,10 +371,10 @@ sheet(`<h3>Quick edit (${l.length} items)</h3><div class="mute" style="margin-bo
 let ph=null;
 $("qc").onclick=()=>{close();render()};
 $("ql").onclick=e=>{const p=e.target.closest("[data-ph]");if(p){ph=p;$("qf").click()}};
-$("qf").onchange=async e=>{const f=e.target.files[0];if(!f||!ph)return;const d=await compress(f),it=items.find(x=>x.id===ph.dataset.ph);it.img=d;if(it.imgs&&it.imgs.length)it.imgs[0]=d;else it.imgs=[d];await saveItem(it);ph.src=d;e.target.value=""};
-$("ql").onchange=async e=>{const t=e.target.closest("[data-pr]");if(!t)return;const v=parseFloat(t.value);if(!(v>=0))return;const it=items.find(x=>x.id===t.dataset.pr);it.price=v;await saveItem(it)};
+$("qf").onchange=async e=>{const f=e.target.files[0];if(!f||!ph)return;const d=await compress(f),it=items.find(x=>x.id===ph.dataset.ph);it.img=d;if(it.imgs&&it.imgs.length)it.imgs[0]=d;else it.imgs=[d];it.updated=Date.now();await saveItem(it);ph.src=d;e.target.value=""};
+$("ql").onchange=async e=>{const t=e.target.closest("[data-pr]");if(!t)return;const v=parseFloat(t.value);if(!(v>=0))return;const it=items.find(x=>x.id===t.dataset.pr);it.price=v;it.updated=Date.now();await saveItem(it)};
 $("pa").onclick=async()=>{const p=parseFloat($("pc").value);if(isNaN(p))return;if($("pa").dataset.s!=="1"){$("pa").dataset.s="1";$("pa").textContent="Tap again to confirm";return}
-for(const it of l){it.price=Math.round(it.price*(1+p/100)*100)/100;await saveItem(it)}quick()}}
+for(const it of l){it.price=Math.round(it.price*(1+p/100)*100)/100;it.updated=Date.now();await saveItem(it)}quick()}}
 $("qe").onclick=quick;
 let camStream=null,camFace="environment";
 function shrink(d,max=640){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.7))};im.onerror=rej;im.src=d})}
@@ -385,7 +394,20 @@ cv.onpointermove=e=>{if(!st)return;const p=pt(e);r={x:Math.min(st.x,p.x),y:Math.
 cv.onpointerup=()=>{st=null};
 $("crop").style.display="flex";$("crx").onclick=()=>{$("crop").style.display="none"};
 $("crg").onclick=()=>{$("crop").style.display="none";const rr=r&&r.w>10&&r.h>10?r:{x:0,y:0,w:cv.width,h:cv.height},k=1/s,c=document.createElement("canvas");c.width=Math.round(rr.w*k);c.height=Math.round(rr.h*k);c.getContext("2d").drawImage(im,rr.x*k,rr.y*k,rr.w*k,rr.h*k,0,0,c.width,c.height);cb(c)}};im.src=src}
-function showItem(it,vi){const vs=it.variants||[],ps=it.pieces||[],tot=ps.reduce((s,p)=>s+p.price*(p.qty||1),0),base=vs.length?vs[vi].price:(ps.length?tot:it.price),ims=it.imgs&&it.imgs.length?it.imgs:(it.img?[it.img]:[]);
+function showItem(it,vi=0,sq){const vs=it.variants||[],ps=it.pieces||[],ims=it.imgs&&it.imgs.length?it.imgs:(it.img?[it.img]:[]);
+const q=ps.length?(sq&&sq.length===ps.length?sq:ps.map(p=>p.qty||1)):[],tot=ps.reduce((s,p,i)=>s+p.price*q[i],0),base=ps.length?tot:(vs.length?vs[vi].price:it.price);
+const gal=ims.length?`<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${ims.map(s=>`<img src="${s}" style="height:150px;border-radius:10px;flex:none">`).join("")}</div>`:"";
+const vch=!ps.length&&vs.length?`<div class="opts">${vs.map((v,i)=>`<button type="button" class="chip ${i===vi?"on":""}" data-vi="${i}">${esc(v.label)} \u00b7 ${money(v.price)}</button>`).join("")}</div>`:"";
+let pl="";
+if(ps.length){const pre=[["Full set",ps.map(p=>p.qty||1)],...ps.map((p,i)=>["Only "+p.label,ps.map((_,j)=>j===i?1:0)])];
+if(ps.length>2&&ps.length<=4)for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++)pre.push([ps[i].label+" + "+ps[j].label,ps.map((_,k)=>k===i||k===j?1:0)]);
+pl=`<div class="mute">What does the customer want? Tap a combination, or use \u2212 and +</div><div class="opts">${pre.map(([n,v])=>`<button type="button" class="chip ${v.join()===q.join()?"on":""}" data-pre="${v.join()}">${esc(n)}</button>`).join("")}</div><table class="tbl">${ps.map((p,i)=>`<tr><td>${esc(p.label)}<div class="mute">${money(p.price)} each</div></td><td style="white-space:nowrap"><button type="button" class="ghost" data-st="${i},-1" style="padding:4px 12px">\u2212</button> <b>${q[i]}</b> <button type="button" class="ghost" data-st="${i},1" style="padding:4px 12px">+</button></td><td>${money(p.price*q[i])}</td></tr>`).join("")}<tr><td colspan="2"><b>Selected total</b></td><td>${money(tot)}</td></tr></table>`}
+priceSheet(it.name+(!ps.length&&vs.length?" \u00b7 "+vs[vi].label:""),base,gal+`<div class="mute">${esc([it.cat,it.type,it.brand,it.color,it.sku].filter(Boolean).join(" \u00b7 "))}</div>`+(it.desc?`<p style="white-space:pre-wrap">${esc(it.desc)}</p>`:"")+vch+pl);
+const b=document.createElement("button");b.className="ghost";b.textContent="Edit item";b.style.cssText="width:100%;margin-top:8px";b.onclick=()=>form(it);$("pn").appendChild(b);
+$("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.dataset.vi));
+$("pn").querySelectorAll("[data-pre]").forEach(x=>x.onclick=()=>showItem(it,vi,x.dataset.pre.split(",").map(Number)));
+$("pn").querySelectorAll("[data-st]").forEach(x=>x.onclick=()=>{const [i,d]=x.dataset.st.split(",").map(Number),n=q.slice();n[i]=Math.max(0,n[i]+d);showItem(it,vi,n)})}
+function showItemOld(it,vi){const vs=it.variants||[],ps=it.pieces||[],tot=ps.reduce((s,p)=>s+p.price*(p.qty||1),0),base=vs.length?vs[vi].price:(ps.length?tot:it.price),ims=it.imgs&&it.imgs.length?it.imgs:(it.img?[it.img]:[]);
 const gal=ims.length?`<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${ims.map(s=>`<img src="${s}" style="height:150px;border-radius:10px;flex:none">`).join("")}</div>`:"";
 const vch=vs.length?`<div class="opts">${vs.map((v,i)=>`<button type="button" class="chip ${i===vi?"on":""}" data-vi="${i}">${esc(v.label)} · ${money(v.price)}</button>`).join("")}</div>`:"";
 const pl=ps.length?`<table class="tbl">${ps.map(p=>`<tr><td>${esc(p.label)}${p.qty>1?" × "+p.qty:""}</td><td>${money(p.price*(p.qty||1))}</td></tr>`).join("")}<tr><td><b>Total set</b></td><td>${money(tot)}</td></tr></table>`:"";
@@ -395,7 +417,7 @@ $("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.da
 $("stg").onchange=e=>setStarter(e.target.checked);
 function countUp(el,to){if(!el||!(to>0))return;const t0=performance.now(),d=550;const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-Math.pow(1-k,3);el.textContent=money(k<1?to*e:to);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest("button");if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=document.createElement("span"),d=Math.max(r.width,r.height);if(getComputedStyle(b).position==="static")b.style.position="relative";b.style.overflow="hidden";s.className="rip";s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),560)});
-const APP_V="2026-12-09 c";
+const APP_V="2026-12-09 e";
 try{if(localStorage.getItem("pb-anim")==="0")document.documentElement.classList.add("noanim")}catch(e){}
 async function pwHash(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pb:"+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return "x"+btoa(unescape(encodeURIComponent(s)))}}
 async function getPw(){try{return (await req(tx("meta").get("pwHash")))||""}catch(e){return ""}}
@@ -409,6 +431,12 @@ function showCode(rc,done){sheet(`<h3>Your recovery code</h3><div class="mute" s
 $("rcs").onchange=e=>{$("rcb").disabled=!e.target.checked};$("rcb").onclick=done}
 function forgot(fn){sheet(`<h3>Reset with recovery code</h3><div class="mute" style="margin-bottom:8px">Enter the recovery code you saved when you set your password.</div><input id="rc1" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"><p class="mute" id="pwm"></p><div class="row"><button class="ghost" id="pwc">Cancel</button><button id="pwo">Check code</button></div>`);
 $("pwc").onclick=close;$("pwo").onclick=async()=>{let rh="";try{rh=(await req(tx("meta").get("rcHash")))||""}catch(e){}const c=$("rc1").value.toUpperCase().replace(/[^A-Z0-9]/g,"");if(rh&&await pwHash(c)===rh)newPw(fn);else $("pwm").textContent=rh?"That code doesn’t match.":"No recovery code was saved for this password."}}
+const D7=7*864e5;
+function applyFS(l){const cr=i=>i.created||+((/^i(\d+)$/.exec(i.id)||[])[1]||0),up=i=>i.updated||cr(i),hasP=i=>!!((i.imgs&&i.imgs.length)||i.img);
+const f={attn:i=>!hasP(i)||!(i.price>0)||!i.desc,nophoto:i=>!hasP(i),noprice:i=>!(i.price>0),nodesc:i=>!i.desc,new7:i=>cr(i)>Date.now()-D7,edit7:i=>!!i.updated&&i.updated>Date.now()-D7,mine:i=>!/^m\d+$/.test(i.id)}[fShow];
+let r=f?l.filter(f):l;
+const so={new:(a,b)=>cr(b)-cr(a),old:(a,b)=>cr(a)-cr(b),edit:(a,b)=>up(b)-up(a),az:(a,b)=>a.name.localeCompare(b.name),lo:(a,b)=>a.price-b.price,hi:(a,b)=>b.price-a.price}[fSort];
+return so?r.slice().sort(so):r}
 async function setStarter(on){starterOn=on;try{await req(tx("meta","readwrite").put(on,"starterOn"))}catch(e){}if(on)await loadStarter();if($("so"))$("so").checked=on;if($("ls"))$("ls").style.display=on?"":"none";render()}
 function toast(t){let d=$("toast");if(!d){d=document.createElement("div");d.id="toast";d.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--warn);color:#fff;padding:12px;border-radius:10px;z-index:9;font-size:14px";document.body.appendChild(d)}d.textContent=t;d.style.display="block";setTimeout(()=>{d.style.display="none"},5000)}
 const toBlob=d=>{const [h,b]=d.split(","),m=/:(.*?);/.exec(h)[1],a=atob(b),u=new Uint8Array(a.length);for(let i=0;i<a.length;i++)u[i]=a.charCodeAt(i);return new Blob([u],{type:m})};
@@ -422,8 +450,12 @@ function loadScript(u){return new Promise((res,rej)=>{if(window.Tesseract)return
 async function ocrText(blob){if($("pe"))$("pe").textContent="Loading the text reader (first time only, needs internet)…";
 await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
 const w=await Tesseract.createWorker("eng",1,{logger:m=>{if($("pe")&&m.status==="recognizing text")$("pe").textContent="Reading label… "+Math.round(m.progress*100)+"%"}});
-await w.setParameters({tessedit_pageseg_mode:"11"});const r=await w.recognize(prep(blob instanceof Blob?await createImageBitmap(blob):blob));try{await w.terminate()}catch(e){}
-return r.data.text||""}
+await w.setParameters({tessedit_pageseg_mode:"11"});const pc=prep(blob instanceof Blob?await createImageBitmap(blob):blob),r=await w.recognize(pc);try{await w.terminate()}catch(e){}ocrLast={w:pc.width,h:pc.height,words:(r.data.words||[]).map(z=>({t:z.text,c:z.confidence,b:z.bbox}))};
+return cleanOcr(r.data)}
+let ocrLast=null;
+function cleanOcr(d){const keep=w=>w.confidence>=55&&/[A-Za-z0-9]{2,}/.test(w.text);
+const L=(d.lines||[]).map(l=>(l.words||[]).filter(keep).map(w=>w.text.replace(/^[^A-Za-z0-9\u20b5]+|[^A-Za-z0-9%]+$/g,"")).filter(Boolean).join(" ")).filter(x=>x.length>1);
+return L.length?L.join("\n"):(d.text||"").replace(/[^A-Za-z0-9 .,\-\/\u20b5\u00d7%\n]/g," ").replace(/ +/g," ")}
 const SYN={pillow:["Pillow","Bedding","Bedroom"],towel:["Towel","Towels","Bathroom"],curtain:["Curtains","Living Room"],duvet:["Duvet cover","Bedding","Bedroom"],comforter:["Comforter set","Bedding","Bedroom"],bedsheet:["Bedsheets","Bedding","Bedroom"],sheet:["Bedsheets","Bedding","Bedroom"],bedspread:["Bedspread","Bedding","Bedroom"],blanket:["Blanket","Bedding","Bedroom"],rug:["Rug","Rugs","Living Room"],cushion:["Cushion","Living Room"],mirror:["Mirrors","Wall decor"],robe:["Bathrobe","Bathroom","Towels"],mat:["Bath mat","Bathroom"],sofa:["Sofa","Furniture","Living Room"],lamp:["Lighting"],light:["Lighting"],shelf:["Shelving","Furniture"],tray:["Tray","Kitchen"],vase:["Wall decor","Decor"]};
 async function ocrJson(prompt,o){return groupText(await ocrText(o.images[0]))}
 function groupText(raw){
@@ -440,7 +472,37 @@ const line=raw.split("\n").map(l=>l.replace(/[^A-Za-z0-9 \-&']/g,"").trim()).fil
 const pm=/(?:ghs|₵|cedis?)\s*([0-9][0-9,]*(?:\.[0-9]+)?)|([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:ghs|₵|cedis?)/i.exec(words),szw=[...new Set((words.match(/\b(king|queen|double|single|twin|[123][- ]?seater)\b/gi)||[]).map(x=>x.toLowerCase()))];
 return {raw:words,price:pm?parseFloat((pm[1]||pm[2]).replace(/,/g,"")):"",size:sz?sz[0].trim():szw.join(", "),words:words.slice(0,300),name:(line+(sz?" "+sz[1]+"x"+sz[2]+(sz[3]||"cm"):"")).trim(),brand,color,category:best,type:best?bt[best]||"":"",similarCategories:ranked.slice(1,3),newCategory:"",newType:""}}
 (async()=>{try{if(window.claude&&claude.use){const s=await claude.use("sample");if(s){const l=await (s.limits&&s.limits());if(l&&l.images)smp=s}}}catch(e){}})();
-if(!window.claude)smp={json:ocrJson,local:true};
+let aiKey="",aiProv="gemini";
+try{const a=JSON.parse(localStorage.getItem("pb-ai")||"null");if(a){aiKey=a.k||"";aiProv=a.p||"gemini"}}catch(e){}
+async function aiJson(prompt,o){const bl=o.images[0],mt=bl.type||"image/jpeg";
+const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=rej;fr.readAsDataURL(bl)});
+let txt="",j,r;
+if(aiProv==="claude"){r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":aiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-haiku-5-5",max_tokens:700,messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:mt,data:b64}},{type:"text",text:prompt}]}]})});
+j=await r.json();if(!r.ok){const er=new Error("api");er.apiMsg=(j.error&&j.error.message)||("HTTP "+r.status);throw er}txt=(j.content||[]).map(c=>c.text||"").join("")}
+else{r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key="+encodeURIComponent(aiKey),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:mt,data:b64}},{text:prompt}]}],generationConfig:{responseMimeType:"application/json"}})});
+j=await r.json();if(!r.ok){const er=new Error("api");er.apiMsg=(j.error&&j.error.message)||("HTTP "+r.status);throw er}txt=((((j.candidates||[])[0]||{}).content||{}).parts||[]).map(c=>c.text||"").join("")}
+const m=txt.replace(/```json|```/g,"").trim();return JSON.parse(m.slice(m.indexOf("{"),m.lastIndexOf("}")+1))}
+async function openLens(src){$("pe").textContent="Reading words\u2026";
+try{await ocrText(toBlob(src))}catch(e){$("pe").textContent="Couldn\u2019t read the photo. Check your internet and try again.";return}
+$("pe").textContent="";const L=ocrLast,W=Math.min(innerWidth-24,700),f=W/L.w,c=$("lc");
+c.style.width=W+"px";c.style.height=Math.round(L.h*f)+"px";c.style.background="url("+src+") center/100% 100% no-repeat";
+const ws=L.words.filter(w=>w.c>=40&&/[A-Za-z0-9]/.test(w.t));
+c.innerHTML=ws.map((w,i)=>`<div data-wi="${i}" style="position:absolute;left:${w.b.x0*f}px;top:${w.b.y0*f}px;width:${(w.b.x1-w.b.x0)*f}px;height:${(w.b.y1-w.b.y0)*f}px;border:2px solid rgba(255,255,255,.85);border-radius:4px;background:rgba(0,0,0,.25)"></div>`).join("");
+const on=new Set();let mode=null;
+const clean=t=>t.replace(/^[^A-Za-z0-9\u20b5]+|[^A-Za-z0-9%]+$/g,"");
+const paint=()=>{c.querySelectorAll("[data-wi]").forEach(d=>{const s=on.has(+d.dataset.wi);d.style.background=s?"rgba(63,220,120,.55)":"rgba(0,0,0,.25)";d.style.borderColor=s?"#3f3":"rgba(255,255,255,.85)"});$("lsel").textContent=[...on].sort((a,b)=>a-b).map(i=>clean(ws[i].t)).join(" ")};
+const hit=e=>{const d=document.elementFromPoint(e.clientX,e.clientY);return d&&d.dataset&&d.dataset.wi!==undefined?+d.dataset.wi:null};
+c.onpointerdown=e=>{const i=hit(e);if(i===null)return;mode=on.has(i)?"off":"on";mode==="on"?on.add(i):on.delete(i);c.setPointerCapture(e.pointerId);paint()};
+c.onpointermove=e=>{if(!mode)return;const i=hit(e);if(i===null)return;mode==="on"?on.add(i):on.delete(i);paint()};
+c.onpointerup=()=>{mode=null};
+const tx2=()=>$("lsel").textContent.trim();
+$("ln").onclick=()=>{if(tx2())$("nm").value=($("nm").value+" "+tx2()).trim();on.clear();paint()};
+$("lb2").onclick=()=>{if(tx2())$("br").value=tx2();on.clear();paint()};
+$("ld").onclick=()=>{if(tx2())$("ds").value=($("ds").value+" "+tx2()).trim();on.clear();paint()};
+$("lp").onclick=()=>{const m=/[0-9][0-9,]*(?:\.[0-9]+)?/.exec(tx2());if(m)$("pr").value=m[0].replace(/,/g,"");on.clear();paint()};
+$("lcl").onclick=()=>{on.clear();paint()};$("lx").onclick=()=>{$("lens").style.display="none"};
+$("lens").style.display="flex";paint()}
+if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};
 load();
 </script>
 </body>
