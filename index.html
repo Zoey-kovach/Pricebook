@@ -106,8 +106,8 @@ const tx=(s,m="readonly")=>db.transaction(s,m).objectStore(s);
 const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function load(){try{db=await open();items=await req(tx("items").getAll());
 const c=await req(tx("meta").get("cats"));cats=c||DEF_CATS.slice();types=(await req(tx("meta").get("types")))||JSON.parse(JSON.stringify(DEF_TYPES));starterOn=(await req(tx("meta").get("starterOn")))===true;scanOn=(await req(tx("meta").get("scanOn")))!==false}catch(e){cats=DEF_CATS.slice();types=JSON.parse(JSON.stringify(DEF_TYPES));items=[];$("empty").textContent="Storage unavailable here, so items won’t be saved."}render()}
-async function saveItem(it){const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);try{await req(tx("items","readwrite").put(it))}catch(e){toast("Couldn’t save to this device. Make a backup soon.")}}
-async function delItem(id){items=items.filter(x=>x.id!==id);sel.delete(id);try{await req(tx("items","readwrite").delete(id))}catch(e){}}
+async function saveItem(it){const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);try{await req(tx("items","readwrite").put(it))}catch(e){toast("Couldn’t save to this device. Make a backup soon.")}cloudPush(it)}
+async function delItem(id){items=items.filter(x=>x.id!==id);sel.delete(id);try{await req(tx("items","readwrite").delete(id))}catch(e){}if(cloud.on&&isAdmin)try{await cloud.F.deleteDoc(cloud.F.doc(cloud.db,"items",id))}catch(e){toast("Couldn’t delete online: "+(e.code||""))}}
 async function saveCats(){try{const s=tx("meta","readwrite");s.put(cats,"cats");s.put(types,"types")}catch(e){}}
 
 function render(){const vis=items.filter(i=>starterOn||!/^m\d+$/.test(i.id));
@@ -122,7 +122,7 @@ $("fr").style.display=bl.length||cl.length?"flex":"none";
 const q=$("q").value.toLowerCase().trim();
 const list=lastList=applyFS(vis.filter(i=>(cat==="All"||i.cat===cat)&&(type==="All"||i.type===type)&&(brand==="All"||i.brand===brand)&&(color==="All"||i.color===color)&&(!q||i.name.toLowerCase().includes(q)||(i.sku||"").toLowerCase().includes(q)||(i.brand||"").toLowerCase().includes(q)||(i.color||"").toLowerCase().includes(q)||(i.desc||"").toLowerCase().includes(q))));
 const fk=[cat,type,brand,color,q,vis.length,fShow,fSort].join("|"),an=fk!==lastFk;lastFk=fk;
-$("grid").innerHTML=list.map((i,ix)=>`<div class="card${an?" an":""}" data-id="${i.id}" style="--i:${Math.min(ix,14)}"><button class="pick ${sel.has(i.id)?"on":""}" data-p="${i.id}">${sel.has(i.id)?"✓":""}</button>${i.img?`<img src="${i.img}" alt="">`:`<div class="ph"><b>${esc(initials(i.name))}</b><span>No photo yet</span></div>`}<div class="t"><b>${esc(i.name)}</b><span>${[i.brand,i.color,i.type].filter(Boolean).map(esc).join(" · ")}</span><span style="display:block;color:var(--tileink);font-weight:600">${i.variants&&i.variants.length?"from "+money(Math.min(...i.variants.map(v=>v.price))):money(i.price)}</span></div></div>`).join("");
+$("grid").innerHTML=list.map((i,ix)=>`<div class="card${an?" an":""}" data-id="${i.id}" style="--i:${Math.min(ix,14)}"><button class="pick ${sel.has(i.id)?"on":""}" data-p="${i.id}">${sel.has(i.id)?"✓":""}</button>${i.img?`<img src="${i.img}" alt="">`:`<div class="ph"><b>${esc(initials(i.name))}</b><span>No photo yet</span></div>`}<div class="t"><b>${esc(i.name)}</b><span>${[i.brand,i.color,i.type,i.nodisc?"No discount":""].filter(Boolean).map(esc).join(" · ")}</span><span style="display:block;color:var(--tileink);font-weight:600">${i.variants&&i.variants.length?"from "+money(Math.min(...i.variants.map(v=>v.price))):money(i.price)}</span></div></div>`).join("");
 if(!list.length&&vis.length)$("grid").innerHTML='<p class="mute" style="grid-column:1/-1">No items match these filters.</p>';
 $("empty").style.display=vis.length?"none":"block";$("stg").checked=starterOn;
 $("n").textContent=sel.size;$("bar").classList.toggle("show",sel.size>0)}
@@ -150,6 +150,7 @@ sheet(`<h3>${n?"Add item":"Edit item"}</h3><div class="opts" id="ths"></div><img
 <div class="row"><select id="ct">${cats.map(c=>`<option ${c===it.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>
 <select id="ty"></select></div><div class="row"><input id="pr" type="number" inputmode="decimal" placeholder="Price (GHS)" value="${it.price}"></div>
 <div class="row"><input id="br" list="brl" placeholder="Brand" value="${esc(it.brand||"")}"><input id="co" list="col" placeholder="Color" value="${esc(it.color||"")}"></div><datalist id="brl">${[...new Set(items.map(i=>i.brand).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join("")}</datalist><datalist id="col">${COLORS.map(c=>`<option value="${c}">`).join("")}</datalist>
+<label style="display:flex;gap:10px;align-items:center;margin:0 0 8px"><input type="checkbox" id="nd" ${it.nodisc?"checked":""} style="width:auto"> No discount on this item</label><input id="mx" type="number" inputmode="decimal" placeholder="Max discount % (optional)" value="${it.maxd||""}" style="margin-bottom:8px">
 <input id="sk" placeholder="Code / SKU (optional)" value="${esc(it.sku||"")}" style="margin-bottom:10px">
 <textarea id="ds" rows="4" placeholder="Description: size in cm, material, details…" style="margin-bottom:8px">${esc(it.desc||"")}</textarea>
 <div class="row"><button type="button" class="ghost" id="srt" style="margin-bottom:8px">Sort text into categories</button><button type="button" class="ghost" id="mic" style="margin-bottom:8px">🎤 Dictate</button></div>
@@ -213,18 +214,18 @@ rec.onend=()=>{rec=null;$("mic").textContent="🎤 Dictate"};
 try{rec.start()}catch(x){rec=null}};
 const go=async next=>{const vs=getVars(),pcs=getPieces();if($("pr").value===""){if(pcs.length)$("pr").value=pcs.reduce((s,p)=>s+p.price*p.qty,0);else if(vs.length)$("pr").value=Math.min(...vs.map(v=>v.price))}const p=parseFloat($("pr").value),nm=$("nm").value.trim();
 if(!nm||!(p>=0)||$("pr").value===""){alert&&0;$("nm").style.borderColor=nm?"":"var(--warn)";$("pr").style.borderColor=$("pr").value?"":"var(--warn)";return}
-await saveItem({...it,updated:Date.now(),created:it.created||Date.now(),name:nm,cat:$("ct").value,type:$("ty").value,brand:$("br").value.trim(),color:$("co").value.trim(),price:p,sku:$("sk").value.trim(),img:imgs[0]||"",imgs,desc:$("ds").value.trim(),variants:vs,pieces:pcs});render();next?form():close()};
+await saveItem({...it,updated:Date.now(),created:it.created||Date.now(),addedBy:it.addedBy||userName||"Unnamed",addedDevice:it.addedDevice||devNow(),editedBy:userName||"Unnamed",editedDevice:devNow(),nodisc:$("nd").checked,maxd:parseFloat($("mx").value)||0,name:nm,cat:$("ct").value,type:$("ty").value,brand:$("br").value.trim(),color:$("co").value.trim(),price:p,sku:$("sk").value.trim(),img:imgs[0]||"",imgs,desc:$("ds").value.trim(),variants:vs,pieces:pcs});render();next?form():close()};
 $("sv").onclick=()=>go(false);if($("sn"))$("sn").onclick=()=>go(true);
 if($("dl"))$("dl").onclick=()=>{$("dl").textContent="Tap again to delete";$("dl").onclick=()=>guard(async()=>{await delItem(it.id);render();close()})}}
 
-function priceSheet(title,base,extra=""){
+function priceSheet(title,base,extra="",dc={}){const fx=dc.fixed||0,dbase=base-fx,nodc=dc.allow===false,rows=nodc?[]:DISC.filter(d=>!dc.max||d<=dc.max);
 sheet(`<h3>${esc(title)}</h3>${extra}<div class="mute">List price</div><div class="big">${money(base)}</div>
-<table class="tbl">${DISC.map(d=>`<tr><td>${d}% off</td><td>${money(base*(1-d/100))}</td></tr>`).join("")}</table>
-<div class="row"><input id="cp" type="number" inputmode="decimal" placeholder="Custom % off"><input id="ca" type="number" inputmode="decimal" placeholder="Or agreed price"></div>
+${nodc?`<div class="mute" style="margin:8px 0">No discount on this item.</div>`:`<table class="tbl">${rows.map(d=>`<tr><td>${d}% off</td><td>${money(fx+dbase*(1-d/100))}</td></tr>`).join("")}</table>`}${dc.max&&!nodc?`<div class="mute">Maximum discount: ${dc.max}%</div>`:""}${fx&&!nodc?`<div class="mute">Includes ${money(fx)} of items with no discount.</div>`:""}
+<div class="row" ${nodc?'style="display:none"':""}><input id="cp" type="number" inputmode="decimal" placeholder="Custom % off"><input id="ca" type="number" inputmode="decimal" placeholder="Or agreed price"></div>
 <div id="cr" class="big" style="margin:6px 0"></div>
 <button class="ghost" id="cl" style="width:100%">Close</button>`);
 $("cl").onclick=close;countUp($("pn").querySelector(".big"),base);
-$("cp").oninput=()=>{$("ca").value="";const p=parseFloat($("cp").value);$("cr").textContent=p>=0?money(base*(1-p/100)):""};
+$("cp").oninput=()=>{$("ca").value="";const p=parseFloat($("cp").value);$("cr").textContent=p>=0?(dc.max&&p>dc.max?"Over the limit (max "+dc.max+"%)":money(fx+dbase*(1-p/100))):""};
 $("ca").oninput=()=>{$("cp").value="";const a=parseFloat($("ca").value);$("cr").textContent=a>=0&&base?`${money(a)} (${(Math.round((1-a/base)*1000)/10)}% off)`:""}}
 
 $("grid").onclick=e=>{const p=e.target.closest("[data-p]");
@@ -237,9 +238,13 @@ $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){cat=c.dataset.c;t
 $("tchips").onclick=e=>{const c=e.target.closest(".chip");if(c){type=c.dataset.t;render()}};$("fs").onchange=e=>{fSort=e.target.value;render()};$("fh").onchange=e=>{fShow=e.target.value;render()};
 $("fb").onchange=e=>{brand=e.target.value;render()};$("fc").onchange=e=>{color=e.target.value;render()};$("q").oninput=render;$("add").onclick=()=>form();$("clr").onclick=()=>{sel.clear();render()};
 $("bundle").onclick=()=>{const l=items.filter(i=>sel.has(i.id));const t=l.reduce((s,i)=>s+i.price,0);
-priceSheet(`Bundle of ${l.length} items`,t,`<div class="mute">${l.map(i=>esc(i.name)).join(", ")}</div>`)};
+const nd=l.filter(i=>i.nodisc),mx=l.filter(i=>!i.nodisc&&i.maxd).map(i=>i.maxd);
+priceSheet(`Bundle of ${l.length} items`,t,`<div class="mute">${l.map(i=>esc(i.name)).join(", ")}</div>`+(nd.length?`<div class="mute">No discount on: ${nd.map(i=>esc(i.name)).join(", ")}</div>`:""),{allow:nd.length<l.length,fixed:nd.reduce((a,i)=>a+i.price,0),max:mx.length?Math.min(...mx):0})};
 
 $("tools").onclick=()=>{sheet(`<h3>Starter catalog</h3><div class="mute" style="margin-bottom:6px">Loads 92 Maydan items from maydanhome.com with their website prices in GHS. No photos, so add your own. Safe to tap again: items you already have are not overwritten.</div><label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="checkbox" id="so" ${starterOn?"checked":""} style="width:auto"> Show the Maydan starter items</label><button id="ls" style="width:100%;margin-bottom:6px;${starterOn?"":"display:none"}">Load Maydan starter items</button><p class="mute" id="lm"></p>
+<h3>Shared catalog</h3><div class="mute" id="cst" style="margin-bottom:6px"></div><textarea id="fbc" rows="4" placeholder="Paste your Firebase config here"></textarea><button id="fbb" class="ghost" style="width:100%;margin:6px 0">Connect</button><button id="fbu" class="ghost" style="width:100%;margin-bottom:6px">Upload my items to the shared catalog</button><input id="ade" type="email" placeholder="Admin email"><input id="adp" type="password" placeholder="Admin password" style="margin:6px 0"><div class="row"><button id="adi">Admin sign in</button><button class="ghost" id="ado">Sign out</button></div><p class="mute" id="adm"></p>
+<label class="lb" for="bulk" style="margin:6px 0">Import many photos from gallery</label><input id="bulk" class="vh" type="file" accept="image/*" multiple><p class="mute" id="ibm"></p>
+<h3>Your name and phone</h3><input id="un" placeholder="Your name" value="${esc(userName)}" style="margin-bottom:6px"><div class="mute" style="margin-bottom:8px">Phone: ${esc(devLabel)}</div>
 <h3>Smart scan with your own key (optional)</h3><div class="mute" style="margin-bottom:6px">Reads labels the way Claude does, so it understands names, prices and categories. The key stays on this phone only. Free option: a Gemini key from aistudio.google.com. Or a Claude API key from console.anthropic.com (pay per scan).</div><select id="aip"><option value="gemini">Gemini (free key)</option><option value="claude">Claude API key</option></select><input id="aik" type="password" placeholder="Paste key (empty = off)" style="margin:6px 0"><button id="ais" class="ghost" style="width:100%">Save key</button><p class="mute" id="aim"></p>
 <h3>Animations</h3><label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="checkbox" id="anm" ${document.documentElement.classList.contains("noanim")?"":"checked"} style="width:auto"> Movement and effects on</label>
 <h3>Categories and types</h3><div class="mute" style="margin-bottom:6px">One category per line. Put its types after a colon, separated by commas. Example: Towels: Bath towel, Hand towel</div>
@@ -249,12 +254,22 @@ $("tools").onclick=()=>{sheet(`<h3>Starter catalog</h3><div class="mute" style="
 <textarea id="bk" rows="5"></textarea><div class="row" style="margin-top:8px"><button class="ghost" id="mk">Create backup text</button><button id="rs">Restore from text</button></div>
 <p class="mute" id="ms"></p><button class="ghost" id="cl2" style="width:100%">Close</button>`);
 $("cl2").onclick=close;
+updCloud();
+$("fbb").onclick=async()=>{const cfg=parseFbCfg($("fbc").value);if(!cfg.projectId||!cfg.apiKey){$("cst").textContent="That doesn\u2019t look like a Firebase config. Paste the whole block.";return}
+try{localStorage.setItem("pb-fb",JSON.stringify(cfg))}catch(x){}
+try{$("cst").textContent="Connecting\u2026";await cloudInit(cfg);updCloud()}catch(e){$("cst").textContent="Couldn\u2019t connect: "+(e.message||e)}};
+$("fbu").onclick=async()=>{if(!cloud.on){$("cst").textContent="Connect first.";return}let n=0;for(const it of items){if(/^m\d+$/.test(it.id)&&!it.updated)continue;await cloudPush(it);n++;$("cst").textContent="Uploading "+n+"\u2026"}$("cst").textContent="Uploaded "+n+" items with their photos."};
+$("adi").onclick=async()=>{if(!cloud.on){$("adm").textContent="Connect first.";return}try{await cloud.U.signInWithEmailAndPassword(cloud.auth,$("ade").value.trim(),$("adp").value);$("adm").textContent="Signed in as admin."}catch(e){$("adm").textContent="Sign-in failed: "+(e.code||e.message)}};
+$("ado").onclick=async()=>{if(cloud.on){await cloud.U.signOut(cloud.auth);$("adm").textContent="Signed out."}};
+$("bulk").onchange=async e=>{const fs=[...e.target.files];let n=0;for(const f of fs){try{const bm=await loadBmp(f,640),d=drawSmall(bm,640);if(bm.close)bm.close();const t=Date.now();await saveItem({id:"i"+t+"_"+n,name:"New item "+(items.length+1),cat:cats[0],type:"",brand:"",color:"",price:0,sku:"",img:d,imgs:[d],desc:"",variants:[],pieces:[],created:t,updated:t,addedBy:userName||"Unnamed",addedDevice:devNow(),editedBy:userName||"Unnamed",editedDevice:devNow()});n++;$("ibm").textContent="Imported "+n+" of "+fs.length}catch(x){}}
+$("ibm").textContent="Imported "+n+" of "+fs.length+". Use Show: Needs attention to fill in names and prices.";e.target.value="";render()};
+$("un").onchange=e=>{userName=e.target.value.trim();try{localStorage.setItem("pb-name",userName)}catch(x){}};
 $("aip").value=aiProv;$("aik").value=aiKey;
 $("ais").onclick=()=>{aiProv=$("aip").value;aiKey=$("aik").value.trim();try{localStorage.setItem("pb-ai",JSON.stringify({p:aiProv,k:aiKey}))}catch(x){}if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};$("aim").textContent=aiKey?"Smart scan is on. Scans now use "+(aiProv==="claude"?"Claude":"Gemini")+".":"Smart scan is off. Using the basic text reader."};
 $("anm").onchange=e=>{document.documentElement.classList.toggle("noanim",!e.target.checked);try{localStorage.setItem("pb-anim",e.target.checked?"1":"0")}catch(x){}};
 $("cpw").onclick=async()=>{const h=await getPw();if(!h)newPw(null);else askPw(h,async()=>newPw(null),"Enter your current password","Continue")};
 $("so").onchange=e=>setStarter(e.target.checked);
-$("da").onclick=async()=>{const b=$("da");if(b.dataset.s!=="1"){b.dataset.s="1";b.textContent="Tap again to delete all "+items.length+" items";setTimeout(()=>{if($("da")===b){b.dataset.s="";b.textContent="Delete ALL items"}},5000);return}guard(async()=>{try{await req(tx("items","readwrite").clear())}catch(x){}items=[];sel.clear();render();close()})};
+$("da").onclick=async()=>{const b=$("da");if(b.dataset.s!=="1"){b.dataset.s="1";b.textContent="Tap again to delete all "+items.length+" items";setTimeout(()=>{if($("da")===b){b.dataset.s="";b.textContent="Delete ALL items"}},5000);return}guard(async()=>{const ids=items.map(i=>i.id);try{await req(tx("items","readwrite").clear())}catch(x){}items=[];sel.clear();if(cloud.on&&isAdmin)for(const id of ids)try{await cloud.F.deleteDoc(cloud.F.doc(cloud.db,"items",id))}catch(x){}render();close()})};
 $("ls").onclick=async()=>{const n=await loadStarter();$("lm").textContent=n?n+" items added.":"Already loaded.";$("ca2").value=cats.map(c=>c+((types[c]||[]).length?": "+types[c].join(", "):"")).join("\n")};
 $("sc").onclick=async()=>{cats=[];types={};$("ca2").value.split("\n").forEach(l=>{const i=l.indexOf(":"),n=(i<0?l:l.slice(0,i)).trim();if(!n||cats.includes(n))return;cats.push(n);const t=i<0?[]:l.slice(i+1).split(",").map(s=>s.trim()).filter(Boolean);if(t.length)types[n]=t});if(!cats.length){cats=DEF_CATS.slice();types=JSON.parse(JSON.stringify(DEF_TYPES))}if(cat!=="All"&&!cats.includes(cat))cat="All";await saveCats();render();$("ms").textContent="Categories saved."};
 $("mk").onclick=()=>{$("bk").value=JSON.stringify({cats,types,items});$("bk").select();$("ms").textContent=items.length+" items in backup. Copy all the text."};
@@ -371,10 +386,10 @@ sheet(`<h3>Quick edit (${l.length} items)</h3><div class="mute" style="margin-bo
 let ph=null;
 $("qc").onclick=()=>{close();render()};
 $("ql").onclick=e=>{const p=e.target.closest("[data-ph]");if(p){ph=p;$("qf").click()}};
-$("qf").onchange=async e=>{const f=e.target.files[0];if(!f||!ph)return;const d=await compress(f),it=items.find(x=>x.id===ph.dataset.ph);it.img=d;if(it.imgs&&it.imgs.length)it.imgs[0]=d;else it.imgs=[d];it.updated=Date.now();await saveItem(it);ph.src=d;e.target.value=""};
-$("ql").onchange=async e=>{const t=e.target.closest("[data-pr]");if(!t)return;const v=parseFloat(t.value);if(!(v>=0))return;const it=items.find(x=>x.id===t.dataset.pr);it.price=v;it.updated=Date.now();await saveItem(it)};
+$("qf").onchange=async e=>{const f=e.target.files[0];if(!f||!ph)return;const d=await compress(f),it=items.find(x=>x.id===ph.dataset.ph);it.img=d;if(it.imgs&&it.imgs.length)it.imgs[0]=d;else it.imgs=[d];stamp(it);await saveItem(it);ph.src=d;e.target.value=""};
+$("ql").onchange=async e=>{const t=e.target.closest("[data-pr]");if(!t)return;const v=parseFloat(t.value);if(!(v>=0))return;const it=items.find(x=>x.id===t.dataset.pr);it.price=v;stamp(it);await saveItem(it)};
 $("pa").onclick=async()=>{const p=parseFloat($("pc").value);if(isNaN(p))return;if($("pa").dataset.s!=="1"){$("pa").dataset.s="1";$("pa").textContent="Tap again to confirm";return}
-for(const it of l){it.price=Math.round(it.price*(1+p/100)*100)/100;it.updated=Date.now();await saveItem(it)}quick()}}
+for(const it of l){it.price=Math.round(it.price*(1+p/100)*100)/100;stamp(it);await saveItem(it)}quick()}}
 $("qe").onclick=quick;
 let camStream=null,camFace="environment";
 function shrink(d,max=640){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.7))};im.onerror=rej;im.src=d})}
@@ -402,7 +417,7 @@ let pl="";
 if(ps.length){const pre=[["Full set",ps.map(p=>p.qty||1)],...ps.map((p,i)=>["Only "+p.label,ps.map((_,j)=>j===i?1:0)])];
 if(ps.length>2&&ps.length<=4)for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++)pre.push([ps[i].label+" + "+ps[j].label,ps.map((_,k)=>k===i||k===j?1:0)]);
 pl=`<div class="mute">What does the customer want? Tap a combination, or use \u2212 and +</div><div class="opts">${pre.map(([n,v])=>`<button type="button" class="chip ${v.join()===q.join()?"on":""}" data-pre="${v.join()}">${esc(n)}</button>`).join("")}</div><table class="tbl">${ps.map((p,i)=>`<tr><td>${esc(p.label)}<div class="mute">${money(p.price)} each</div></td><td style="white-space:nowrap"><button type="button" class="ghost" data-st="${i},-1" style="padding:4px 12px">\u2212</button> <b>${q[i]}</b> <button type="button" class="ghost" data-st="${i},1" style="padding:4px 12px">+</button></td><td>${money(p.price*q[i])}</td></tr>`).join("")}<tr><td colspan="2"><b>Selected total</b></td><td>${money(tot)}</td></tr></table>`}
-priceSheet(it.name+(!ps.length&&vs.length?" \u00b7 "+vs[vi].label:""),base,gal+`<div class="mute">${esc([it.cat,it.type,it.brand,it.color,it.sku].filter(Boolean).join(" \u00b7 "))}</div>`+(it.desc?`<p style="white-space:pre-wrap">${esc(it.desc)}</p>`:"")+vch+pl);
+priceSheet(it.name+(!ps.length&&vs.length?" \u00b7 "+vs[vi].label:""),base,gal+`<div class="mute">${esc([it.cat,it.type,it.brand,it.color,it.sku].filter(Boolean).join(" \u00b7 "))}</div>`+(it.desc?`<p style="white-space:pre-wrap">${esc(it.desc)}</p>`:"")+byLine(it)+vch+pl,{allow:!it.nodisc,max:it.maxd||0});
 const b=document.createElement("button");b.className="ghost";b.textContent="Edit item";b.style.cssText="width:100%;margin-top:8px";b.onclick=()=>form(it);$("pn").appendChild(b);
 $("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.dataset.vi));
 $("pn").querySelectorAll("[data-pre]").forEach(x=>x.onclick=()=>showItem(it,vi,x.dataset.pre.split(",").map(Number)));
@@ -417,11 +432,11 @@ $("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.da
 $("stg").onchange=e=>setStarter(e.target.checked);
 function countUp(el,to){if(!el||!(to>0))return;const t0=performance.now(),d=550;const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-Math.pow(1-k,3);el.textContent=money(k<1?to*e:to);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest("button");if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=document.createElement("span"),d=Math.max(r.width,r.height);if(getComputedStyle(b).position==="static")b.style.position="relative";b.style.overflow="hidden";s.className="rip";s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),560)});
-const APP_V="2026-12-09 e";
+const APP_V="2026-12-09 h";
 try{if(localStorage.getItem("pb-anim")==="0")document.documentElement.classList.add("noanim")}catch(e){}
 async function pwHash(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pb:"+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return "x"+btoa(unescape(encodeURIComponent(s)))}}
 async function getPw(){try{return (await req(tx("meta").get("pwHash")))||""}catch(e){return ""}}
-async function guard(fn){const h=await getPw();if(h)askPw(h,fn);else newPw(fn)}
+async function guard(fn){if(cloud.on){if(!isAdmin){toast("Only the admin can delete shared items. Sign in as admin in Settings.");return}await fn();return}const h=await getPw();if(h)askPw(h,fn);else newPw(fn)}
 function askPw(h,fn,t="Enter password to delete",lab="Delete"){sheet(`<h3>${t}</h3><input id="pw1" type="password" placeholder="Password" autocomplete="off"><p class="mute" id="pwm"></p><div class="row"><button class="ghost" id="pwc">Cancel</button><button class="warn" id="pwo">${lab}</button></div><button class="ghost" id="pwf" style="width:100%;margin-top:8px">Forgot password?</button>`);
 $("pwc").onclick=close;$("pwf").onclick=()=>forgot(fn);$("pwo").onclick=async()=>{if(await pwHash($("pw1").value)===h){close();await fn()}else $("pwm").textContent="Wrong password."}}
 function newPw(fn){sheet(`<h3>Set a delete password</h3><div class="mute" style="margin-bottom:8px">You will need this password every time you delete something. It can’t be recovered if you forget it.</div><input id="pw1" type="password" placeholder="New password (4+ characters)" style="margin-bottom:8px"><input id="pw2" type="password" placeholder="Repeat password"><p class="mute" id="pwm"></p><div class="row"><button class="ghost" id="pwc">Cancel</button><button id="pwo">Save</button></div>`);
@@ -431,6 +446,38 @@ function showCode(rc,done){sheet(`<h3>Your recovery code</h3><div class="mute" s
 $("rcs").onchange=e=>{$("rcb").disabled=!e.target.checked};$("rcb").onclick=done}
 function forgot(fn){sheet(`<h3>Reset with recovery code</h3><div class="mute" style="margin-bottom:8px">Enter the recovery code you saved when you set your password.</div><input id="rc1" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"><p class="mute" id="pwm"></p><div class="row"><button class="ghost" id="pwc">Cancel</button><button id="pwo">Check code</button></div>`);
 $("pwc").onclick=close;$("pwo").onclick=async()=>{let rh="";try{rh=(await req(tx("meta").get("rcHash")))||""}catch(e){}const c=$("rc1").value.toUpperCase().replace(/[^A-Z0-9]/g,"");if(rh&&await pwHash(c)===rh)newPw(fn);else $("pwm").textContent=rh?"That code doesn’t match.":"No recovery code was saved for this password."}}
+let userName="",devLabel="Unknown phone";
+try{userName=localStorage.getItem("pb-name")||""}catch(e){}
+(async()=>{try{let l="";const ua=navigator.userAgent||"";
+if(navigator.userAgentData&&navigator.userAgentData.getHighEntropyValues){const h=await navigator.userAgentData.getHighEntropyValues(["model"]);const m=h.model||"";l=m?(/^SM-/.test(m)?"Samsung Galaxy ("+m+")":m):""}
+if(!l){if(/iPhone/.test(ua))l="iPhone";else if(/iPad/.test(ua))l="iPad";else{const mm=/Android[^;]*;\s*([^;)]+)/.exec(ua),md=mm?mm[1].trim():"";l=md&&md!=="K"?(/^SM-/.test(md)?"Samsung Galaxy ("+md+")":md):/Android/.test(ua)?"Android phone":/Windows|Macintosh|Linux/.test(ua)?"Computer":"Unknown phone"}}
+devLabel=l}catch(e){}})();
+function stamp(it){it.updated=Date.now();it.editedBy=userName||"Unnamed";it.editedDevice=devNow()}
+const fmtD=t=>t?new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"";
+function byLine(it){if(!it.addedBy&&!it.editedBy)return "";return `<div class="mute" style="margin:6px 0">${it.addedBy?"Added by "+esc(it.addedBy)+" ("+esc(it.addedDevice||"?")+")":""}${it.editedBy&&it.updated?" \u00b7 Last edited by "+esc(it.editedBy)+" ("+esc(it.editedDevice||"?")+") "+fmtD(it.updated):""}</div>`}
+function askName(){sheet(`<h3>Who is using this phone?</h3><div class="mute" style="margin-bottom:8px">Your name is saved on every item you add or edit, so everyone can see who did what.</div><input id="un2" placeholder="Your name" autocomplete="name"><div class="row" style="margin-top:8px"><button class="ghost" id="un3">Skip</button><button id="un4">Save</button></div>`);$("un3").onclick=close;$("un4").onclick=()=>{userName=$("un2").value.trim();try{localStorage.setItem("pb-name",userName)}catch(x){}close()}}
+let cloud={on:false},isAdmin=false;
+const devNow=()=>isAdmin?"Admin":devLabel;
+async function putLocal(it){try{await req(tx("items","readwrite").put(it))}catch(e){}}
+async function delLocal(id){try{await req(tx("items","readwrite").delete(id))}catch(e){}}
+function parseFbCfg(t){const o={};for(const k of["apiKey","authDomain","projectId","storageBucket","messagingSenderId","appId"]){const m=new RegExp(k+"\\s*:\\s*[\"']([^\"']+)[\"']").exec(t);if(m)o[k]=m[1]}return o}
+const cstat=()=>cloud.on?"Connected to the shared catalog"+(isAdmin?" \u00b7 signed in as admin":"")+" \u00b7 "+(cloud.n||0)+" items online":"Not connected";
+const updCloud=()=>{if($("cst"))$("cst").textContent=cstat()};
+async function cloudInit(cfg){if(cloud.on)return;if(window.claude)throw new Error("The shared catalog works in the GitHub app, not inside Claude.");
+const B="https://www.gstatic.com/firebasejs/10.14.1/",A=await import(B+"firebase-app.js"),F=await import(B+"firebase-firestore.js"),U=await import(B+"firebase-auth.js");
+const app=A.initializeApp(cfg),db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager(),cacheSizeBytes:-1})}),auth=U.getAuth(app);
+cloud={on:true,db,auth,F,U,n:0};
+U.onAuthStateChanged(auth,u=>{isAdmin=!!u;updCloud()});
+F.onSnapshot(F.collection(db,"items"),snap=>{let ch=false;
+snap.docChanges().forEach(c=>{const r=c.doc.data(),id=c.doc.id;
+if(c.type==="removed"){const k=items.findIndex(x=>x.id===id);if(k>=0){items.splice(k,1);sel.delete(id);delLocal(id);ch=true}return}
+const k=items.findIndex(x=>x.id===id);
+if(k<0||(r.updated||0)>(items[k].updated||0)){if(k>=0)items[k]=r;else items.push(r);putLocal(r);ch=true}});
+cloud.n=snap.size;if(ch)render();updCloud()},e=>toast("Shared catalog: "+(e.code||e.message)))}
+async function cloudPush(it){if(!cloud.on)return;if(/^m\d+$/.test(it.id)&&!it.updated)return Promise.resolve();
+const d=JSON.parse(JSON.stringify(it));try{if(d.imgs&&d.imgs.length){d.imgs=await Promise.all(d.imgs.slice(0,3).map(x=>shrink(x,560)));d.img=d.imgs[0]}}catch(e){}if(JSON.stringify(d).length>900000&&d.imgs&&d.imgs.length>2)d.imgs=d.imgs.slice(0,2);
+return cloud.F.setDoc(cloud.F.doc(cloud.db,"items",it.id),d).catch(e=>toast("Couldn\u2019t share an item: "+(e.code||e.message)))}
+const FB_DEFAULT=null;
 const D7=7*864e5;
 function applyFS(l){const cr=i=>i.created||+((/^i(\d+)$/.exec(i.id)||[])[1]||0),up=i=>i.updated||cr(i),hasP=i=>!!((i.imgs&&i.imgs.length)||i.img);
 const f={attn:i=>!hasP(i)||!(i.price>0)||!i.desc,nophoto:i=>!hasP(i),noprice:i=>!(i.price>0),nodesc:i=>!i.desc,new7:i=>cr(i)>Date.now()-D7,edit7:i=>!!i.updated&&i.updated>Date.now()-D7,mine:i=>!/^m\d+$/.test(i.id)}[fShow];
@@ -503,7 +550,8 @@ $("lp").onclick=()=>{const m=/[0-9][0-9,]*(?:\.[0-9]+)?/.exec(tx2());if(m)$("pr"
 $("lcl").onclick=()=>{on.clear();paint()};$("lx").onclick=()=>{$("lens").style.display="none"};
 $("lens").style.display="flex";paint()}
 if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};
-load();
+load().then(()=>{try{const c=JSON.parse(localStorage.getItem("pb-fb")||"null")||FB_DEFAULT;if(c&&c.projectId&&!window.claude)cloudInit(c).catch(e=>toast("Shared catalog: "+(e.message||e)))}catch(e){}});
+setTimeout(()=>{if(!userName)askName()},900);
 </script>
 </body>
 </html>
