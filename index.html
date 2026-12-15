@@ -79,7 +79,7 @@ html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!importan
 <div class="grid" id="grid"></div>
 <p class="mute" id="empty" style="display:none">No items yet. Tap “+ Add item”, snap a photo, enter name and price.</p>
 <div class="row bar" id="bar"><button id="bundle">Bundle total (<span id="n">0</span>)</button><button class="warn" id="dsel" style="flex:none">Delete</button><button class="ghost" id="clr">Clear</button></div>
-<div class="row"><button class="ghost" id="qe">Quick edit</button><button class="ghost" id="sa">Select all</button><button class="ghost" id="tools">Settings</button></div>
+<div class="row"><button class="ghost" id="qe">Quick edit</button><button class="ghost" id="sa">Select all</button><button class="ghost" id="calc">Calc</button><button class="ghost" id="help">Help</button><button class="ghost" id="tools">Settings</button></div>
 
 <div id="cam" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column"><video id="cv" playsinline autoplay muted style="flex:1;min-height:0;width:100%;object-fit:cover"></video><div class="row" style="padding:12px;margin:0"><button class="ghost" id="cx">Cancel</button><button id="cs">Capture</button><button class="ghost" id="cf">Flip</button></div></div>
 <div id="crop" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column;align-items:center;justify-content:center"><div style="color:#fff;padding:8px">Drag on the photo to select the label text</div><canvas id="cc" style="touch-action:none;max-width:100%"></canvas><div class="row" style="padding:12px;width:100%;margin:0"><button class="ghost" id="crx">Cancel</button><button id="crg">Read selected area</button></div></div>
@@ -246,6 +246,7 @@ $("tools").onclick=()=>{sheet(`<h3>Starter catalog</h3><div class="mute" style="
 <label class="lb" for="bulk" style="margin:6px 0">Import many photos from gallery</label><input id="bulk" class="vh" type="file" accept="image/*" multiple><p class="mute" id="ibm"></p>
 <h3>Your name and phone</h3><input id="un" placeholder="Your name" value="${esc(userName)}" style="margin-bottom:6px"><div class="mute" style="margin-bottom:8px">Phone: ${esc(devLabel)}</div>
 <h3>Smart scan with your own key (optional)</h3><div class="mute" style="margin-bottom:6px">Reads labels the way Claude does, so it understands names, prices and categories. The key stays on this phone only. Free option: a Gemini key from aistudio.google.com. Or a Claude API key from console.anthropic.com (pay per scan).</div><select id="aip"><option value="gemini">Gemini (free key)</option><option value="claude">Claude API key</option></select><input id="aik" type="password" placeholder="Paste key (empty = off)" style="margin:6px 0"><button id="ais" class="ghost" style="width:100%">Save key</button><p class="mute" id="aim"></p>
+<h3>Help button (WhatsApp support)</h3><div class="mute" style="margin-bottom:6px">Enter your WhatsApp number with country code (e.g. 23324XXXXXXX) so colleagues tapping Help can message you directly.</div><input id="hwa" type="tel" placeholder="e.g. 233241234567" value="${esc(helpWa||HELP_WA_DEFAULT)}" style="margin-bottom:6px"><button id="hwas" class="ghost" style="width:100%;margin-bottom:8px">Save WhatsApp number</button><p class="mute" id="hwam"></p>
 <h3>Animations</h3><label style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="checkbox" id="anm" ${document.documentElement.classList.contains("noanim")?"":"checked"} style="width:auto"> Movement and effects on</label>
 <h3>Categories and types</h3><div class="mute" style="margin-bottom:6px">One category per line. Put its types after a colon, separated by commas. Example: Towels: Bath towel, Hand towel</div>
 <textarea id="ca2" rows="9">${esc(cats.map(c=>c+((types[c]||[]).length?": "+types[c].join(", "):"")).join("\n"))}</textarea><button id="sc" style="margin:8px 0">Save categories</button>
@@ -266,6 +267,7 @@ $("ibm").textContent="Imported "+n+" of "+fs.length+". Use Show: Needs attention
 $("un").onchange=e=>{userName=e.target.value.trim();try{localStorage.setItem("pb-name",userName)}catch(x){}};
 $("aip").value=aiProv;$("aik").value=aiKey;
 $("ais").onclick=()=>{aiProv=$("aip").value;aiKey=$("aik").value.trim();try{localStorage.setItem("pb-ai",JSON.stringify({p:aiProv,k:aiKey}))}catch(x){}if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};$("aim").textContent=aiKey?"Smart scan is on. Scans now use "+(aiProv==="claude"?"Claude":"Gemini")+".":"Smart scan is off. Using the basic text reader."};
+$("hwas").onclick=()=>{helpWa=$("hwa").value.replace(/[^0-9]/g,"");$("hwa").value=helpWa;try{localStorage.setItem("pb-wa",helpWa)}catch(x){}$("hwam").textContent=helpWa?"Saved WhatsApp number: +"+helpWa:"WhatsApp number cleared."};
 $("anm").onchange=e=>{document.documentElement.classList.toggle("noanim",!e.target.checked);try{localStorage.setItem("pb-anim",e.target.checked?"1":"0")}catch(x){}};
 $("cpw").onclick=async()=>{const h=await getPw();if(!h)newPw(null);else askPw(h,async()=>newPw(null),"Enter your current password","Continue")};
 $("so").onchange=e=>setStarter(e.target.checked);
@@ -432,7 +434,9 @@ $("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.da
 $("stg").onchange=e=>setStarter(e.target.checked);
 function countUp(el,to){if(!el||!(to>0))return;const t0=performance.now(),d=550;const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-Math.pow(1-k,3);el.textContent=money(k<1?to*e:to);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest("button");if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=document.createElement("span"),d=Math.max(r.width,r.height);if(getComputedStyle(b).position==="static")b.style.position="relative";b.style.overflow="hidden";s.className="rip";s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),560)});
-const APP_V="2026-12-09 h";
+const APP_V="2026-12-15 i";
+let helpWa="";try{helpWa=localStorage.getItem("pb-wa")||""}catch(e){}
+const HELP_WA_DEFAULT="";
 try{if(localStorage.getItem("pb-anim")==="0")document.documentElement.classList.add("noanim")}catch(e){}
 async function pwHash(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pb:"+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return "x"+btoa(unescape(encodeURIComponent(s)))}}
 async function getPw(){try{return (await req(tx("meta").get("pwHash")))||""}catch(e){return ""}}
@@ -477,7 +481,7 @@ cloud.n=snap.size;if(ch)render();updCloud()},e=>toast("Shared catalog: "+(e.code
 async function cloudPush(it){if(!cloud.on)return;if(/^m\d+$/.test(it.id)&&!it.updated)return Promise.resolve();
 const d=JSON.parse(JSON.stringify(it));try{if(d.imgs&&d.imgs.length){d.imgs=await Promise.all(d.imgs.slice(0,3).map(x=>shrink(x,560)));d.img=d.imgs[0]}}catch(e){}if(JSON.stringify(d).length>900000&&d.imgs&&d.imgs.length>2)d.imgs=d.imgs.slice(0,2);
 return cloud.F.setDoc(cloud.F.doc(cloud.db,"items",it.id),d).catch(e=>toast("Couldn\u2019t share an item: "+(e.code||e.message)))}
-const FB_DEFAULT=null;
+const FB_DEFAULT={apiKey:"AIzaSyDuKazpLuSgnAxrVjM5HZXemPo44qaIAt8",authDomain:"price-book-b973f.firebaseapp.com",projectId:"price-book-b973f",storageBucket:"price-book-b973f.firebasestorage.app",messagingSenderId:"476688474485",appId:"1:476688474485:web:5bf5d3a95b52011122733c"};
 const D7=7*864e5;
 function applyFS(l){const cr=i=>i.created||+((/^i(\d+)$/.exec(i.id)||[])[1]||0),up=i=>i.updated||cr(i),hasP=i=>!!((i.imgs&&i.imgs.length)||i.img);
 const f={attn:i=>!hasP(i)||!(i.price>0)||!i.desc,nophoto:i=>!hasP(i),noprice:i=>!(i.price>0),nodesc:i=>!i.desc,new7:i=>cr(i)>Date.now()-D7,edit7:i=>!!i.updated&&i.updated>Date.now()-D7,mine:i=>!/^m\d+$/.test(i.id)}[fShow];
@@ -551,6 +555,77 @@ $("lcl").onclick=()=>{on.clear();paint()};$("lx").onclick=()=>{$("lens").style.d
 $("lens").style.display="flex";paint()}
 if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};
 load().then(()=>{try{const c=JSON.parse(localStorage.getItem("pb-fb")||"null")||FB_DEFAULT;if(c&&c.projectId&&!window.claude)cloudInit(c).catch(e=>toast("Shared catalog: "+(e.message||e)))}catch(e){}});
+
+function calcSheet(){
+  let expr="",res="";
+  sheet(`<h3>Calculator</h3>
+  <div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;text-align:right">
+    <div id="cex" class="mute" style="min-height:20px;font-size:15px;word-break:break-all">0</div>
+    <div id="crs" class="big" style="min-height:38px;word-break:break-all">0</div>
+  </div>
+  <div id="cpad" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">
+    <button type="button" class="warn" data-k="C">C</button>
+    <button type="button" class="ghost" data-k="⌫">⌫</button>
+    <button type="button" class="ghost" data-k="%">%</button>
+    <button type="button" class="ghost" data-k="/">÷</button>
+    <button type="button" class="ghost" data-k="7">7</button>
+    <button type="button" class="ghost" data-k="8">8</button>
+    <button type="button" class="ghost" data-k="9">9</button>
+    <button type="button" class="ghost" data-k="*">×</button>
+    <button type="button" class="ghost" data-k="4">4</button>
+    <button type="button" class="ghost" data-k="5">5</button>
+    <button type="button" class="ghost" data-k="6">6</button>
+    <button type="button" class="ghost" data-k="-">−</button>
+    <button type="button" class="ghost" data-k="1">1</button>
+    <button type="button" class="ghost" data-k="2">2</button>
+    <button type="button" class="ghost" data-k="3">3</button>
+    <button type="button" class="ghost" data-k="+">+</button>
+    <button type="button" class="ghost" data-k="00">00</button>
+    <button type="button" class="ghost" data-k="0">0</button>
+    <button type="button" class="ghost" data-k=".">.</button>
+    <button type="button" data-k="=">=</button>
+  </div>
+  <button class="ghost" id="ccl" style="width:100%">Close</button>`);
+  $("ccl").onclick=close;
+  const evalSafe=s=>{
+    try{
+      const clean=s.replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-").replace(/([0-9.]+)%/g,"($1/100)");
+      if(!clean||!/^[0-9+\-*/.() ]+$/.test(clean))return "";
+      const v=Function('"use strict";return ('+clean+')')();
+      return typeof v==="number"&&isFinite(v)?String(Math.round(v*10000)/10000):"";
+    }catch(e){return ""}
+  };
+  const upd=()=>{
+    $("cex").textContent=expr||"0";
+    const live=evalSafe(expr);
+    $("crs").textContent=res||(live!==""?live:(expr||"0"));
+  };
+  $("cpad").onclick=e=>{
+    const b=e.target.closest("[data-k]");if(!b)return;
+    const k=b.dataset.k;
+    if(k==="C"){expr="";res="";upd();return}
+    if(k==="⌫"){if(res){expr=res;res=""}expr=expr.slice(0,-1);upd();return}
+    if(k==="="){const v=evalSafe(expr);if(v!==""){res=v;expr=v}upd();return}
+    if(res&&/[0-9.]/.test(k)){expr="";res=""}else if(res){res=""}
+    if(/[+\-*/%]/.test(k)&&!expr)return;
+    if(/[+\-*/]/.test(k)&&/[+\-*/]$/.test(expr))expr=expr.slice(0,-1);
+    expr+=k;upd();
+  };
+}
+$("calc").onclick=calcSheet;
+
+function helpSheet(){
+  const num=(helpWa||HELP_WA_DEFAULT).replace(/[^0-9]/g,"");
+  const msg=encodeURIComponent("Hi! I need help with the Visual Price Book app.");
+  const waUrl=num?`https://wa.me/${num}?text=${msg}`:"";
+  sheet(`<h3>Need help?</h3>
+  <div class="mute" style="margin-bottom:10px">Have a question about prices, items, or how to use the Visual Price Book? Reach out directly on WhatsApp.</div>
+  ${num?`<a href="${waUrl}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;border-radius:10px;padding:12px 14px;background:var(--acc);color:var(--accink);font-weight:600;margin-bottom:8px">💬 Chat on WhatsApp (+${esc(num)})</a>`:`<div class="mute" style="padding:10px;border:1px dashed var(--line);border-radius:10px;margin-bottom:8px">No WhatsApp support number is set yet. Tap <b>Settings</b> → <b>Help button (WhatsApp support)</b> to add your number.</div>`}
+  <button class="ghost" id="hcl" style="width:100%">Close</button>`);
+  $("hcl").onclick=close;
+}
+$("help").onclick=helpSheet;
+
 setTimeout(()=>{if(!userName)askName()},900);
 </script>
 </body>
