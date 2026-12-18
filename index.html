@@ -66,6 +66,7 @@ h1{background:linear-gradient(90deg,var(--acc),#e8a33d,var(--acc));background-si
 html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!important;transition:none!important}
 @keyframes sweep{60%,100%{transform:translateX(100%)}}
 .card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 40%,rgba(130,190,170,.28) 50%,transparent 60%);transform:translateX(-100%);animation:sweep 5.5s ease-in-out infinite;animation-delay:calc(var(--i,0)*300ms)}
+#toTop{position:fixed;left:14px;bottom:76px;z-index:14;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;line-height:1;display:none;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.3)}
 </style>
 </head>
 <body>
@@ -85,6 +86,7 @@ html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!importan
 <div id="crop" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column;align-items:center;justify-content:center"><div style="color:#fff;padding:8px">Drag on the photo to select the label text</div><canvas id="cc" style="touch-action:none;max-width:100%"></canvas><div class="row" style="padding:12px;width:100%;margin:0"><button class="ghost" id="crx">Cancel</button><button id="crg">Read selected area</button></div></div>
 <div id="vwr" style="display:none;position:fixed;inset:0;z-index:30;background:#000;touch-action:pan-x pan-y"><div id="vw" style="display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory"></div><div id="vwc" style="position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:12px;color:#fff;font-size:14px;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:99px"></div><button id="vwx" style="position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:12px">✕ Close</button><div style="position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;color:#fff;font-size:13px">Swipe for more photos. Tap a photo to zoom, then drag to look around.</div></div>
 <div id="lens" style="display:none;position:fixed;inset:0;z-index:20;background:#000;flex-direction:column"><div style="color:#fff;padding:8px;font-size:14px">Tap words to select them. Drag across words to select a phrase.</div><div style="flex:1;min-height:0;overflow:auto;display:flex;justify-content:center"><div id="lc" style="position:relative;touch-action:none"></div></div><div id="lsel" style="color:#fff;padding:6px 10px;font-size:15px;min-height:30px"></div><div class="row" style="padding:8px 12px;margin:0;flex-wrap:wrap"><button id="ln">→ Name</button><button id="lb2">→ Brand</button><button id="ld">→ Description</button><button id="lp">→ Price</button></div><div class="row" style="padding:0 12px 12px;margin:0"><button class="ghost" id="lx">Close</button><button class="ghost" id="lcl">Clear</button></div></div>
+<button type="button" id="toTop" aria-label="Back to top">↑</button>
 <div class="sheet" id="sh"><div class="panel" id="pn"></div></div>
 
 <script>
@@ -106,8 +108,8 @@ r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
 const tx=(s,m="readonly")=>db.transaction(s,m).objectStore(s);
 const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function load(){try{db=await open();items=await req(tx("items").getAll());
-const c=await req(tx("meta").get("cats"));cats=c||DEF_CATS.slice();types=(await req(tx("meta").get("types")))||JSON.parse(JSON.stringify(DEF_TYPES));starterOn=(await req(tx("meta").get("starterOn")))===true;scanOn=(await req(tx("meta").get("scanOn")))!==false}catch(e){cats=DEF_CATS.slice();types=JSON.parse(JSON.stringify(DEF_TYPES));items=[];$("empty").textContent="Storage unavailable here, so items won’t be saved."}render()}
-async function saveItem(it){it.synced=false;const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);try{await req(tx("items","readwrite").put(it))}catch(e){toast("Couldn’t save to this device. Make a backup soon.")}cloudPush(it)}
+const c=await req(tx("meta").get("cats"));cats=c||DEF_CATS.slice();types=(await req(tx("meta").get("types")))||JSON.parse(JSON.stringify(DEF_TYPES));starterOn=(await req(tx("meta").get("starterOn")))===true;scanOn=(await req(tx("meta").get("scanOn")))===true}catch(e){cats=DEF_CATS.slice();types=JSON.parse(JSON.stringify(DEF_TYPES));items=[];$("empty").textContent="Storage unavailable here, so items won’t be saved."}render()}
+async function saveItem(it){it.synced=false;it.updated=it.updated||Date.now();const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);try{await req(tx("items","readwrite").put(it))}catch(e){toast("Couldn’t save to this device. Make a backup soon.")}try{await cloudPush(it)}catch(e){toast("Couldn’t sync online: "+(e&&e.code||e&&e.message||""))}}
 async function delItem(id){items=items.filter(x=>x.id!==id);sel.delete(id);try{await req(tx("items","readwrite").delete(id))}catch(e){}if(cloud.on&&isAdmin)try{await cloud.F.deleteDoc(cloud.F.doc(cloud.db,"items",id))}catch(e){toast("Couldn’t delete online: "+(e.code||""))}}
 async function saveCats(){try{const s=tx("meta","readwrite");s.put(cats,"cats");s.put(types,"types")}catch(e){}}
 
@@ -161,7 +163,7 @@ sheet(`<h3>${n?"Add item":"Edit item"}${fillQ.length?" ("+fillQ.length+" more to
 const fillTy=s=>{const l=types[$("ct").value]||[];$("ty").innerHTML=l.length?`<option value="">Type (optional)</option>`+l.map(t=>`<option ${t===s?"selected":""}>${esc(t)}</option>`).join(""):`<option value="">No types set</option>`};
 fillTy(it.type);$("ct").onchange=()=>fillTy("");
 const pickImg=auto=>async e=>{const f=e.target.files[0];if(!f)return;if(imgs.length>=4){$("pe").textContent="Up to 4 photos per item. Remove one first.";e.target.value="";return}$("pe").textContent="Loading photo…";try{let sm,bg,src=f,dg="";try{const buf=await f.arrayBuffer();src=new Blob([buf],{type:/^image\//.test(f.type)?f.type:"image/jpeg"})}catch(z){dg=" Read error: "+((z&&z.name)||"unknown")}
-try{const bm=await loadBmp(src,1600);sm=drawSmall(bm,640);bg=drawSmall(bm,1600);if(bm.close)bm.close()}catch(z){if(f.size>15000000){z.dg=dg;throw z}sm=bg=await new Promise((rs,rj)=>{const fr=new FileReader();fr.onload=()=>rs(fr.result);fr.onerror=rj;fr.readAsDataURL(f)})}img=sm;big=bg;bigs.push(bg);imgs.push(sm);renderThumbs();$("pe").textContent="";if(auto){if(smp&&scanOn)setTimeout(()=>doScan(),50);else if(scanOn) $("pe").textContent="Photo added. Label scanning isn’t available in this view."}}catch(x){$("pe").textContent="Couldn’t open that photo ("+(f.type||"unknown type")+", "+(f.size/1e6).toFixed(1)+" MB). Try a smaller photo, or use Take photo."+(x&&x.dg?x.dg:"")+""}e.target.value=""};
+try{const bm=await loadBmp(src,1600);sm=drawSmall(bm,640);bg=drawSmall(bm,1600);if(bm.close)bm.close()}catch(z){if(f.size>15000000){z.dg=dg;throw z}sm=bg=await new Promise((rs,rj)=>{const fr=new FileReader();fr.onload=()=>rs(fr.result);fr.onerror=rj;fr.readAsDataURL(f)})}if(!sm||!/^data:image\//.test(sm))throw new Error("empty");img=sm;big=bg||sm;bigs.push(big);imgs.push(sm);renderThumbs();$("pe").textContent="";if(auto){if(smp&&scanOn)setTimeout(()=>doScan(),50);else if(scanOn) $("pe").textContent="Photo added. Label scanning isn’t available in this view."}}catch(x){$("pe").textContent="Couldn’t open that photo ("+(f.type||"unknown type")+", "+(f.size/1e6).toFixed(1)+" MB). Try a smaller photo, or use Take photo."+(x&&x.dg?x.dg:"")+""}e.target.value=""};
 const fillCt=v=>{$("ct").innerHTML=cats.map(c=>`<option ${c===v?"selected":""}>${esc(c)}</option>`).join("")};
 const ex=n=>cats.find(c=>c.toLowerCase()===String(n||"").toLowerCase());
 const showScan=r=>{
@@ -176,7 +178,7 @@ if(b.dataset.sc){$("ct").value=b.dataset.sc;fillTy(b.dataset.sc===m?r.type:"")}
 if(b.dataset.nc){cats.push(b.dataset.nc);types[b.dataset.nc]=[];await saveCats();fillCt(b.dataset.nc);fillTy("")}
 if(b.dataset.nt){const c=$("ct").value;types[c]=[...(types[c]||[]),b.dataset.nt];await saveCats();fillTy(b.dataset.nt);b.remove()}
 [...$("sr").querySelectorAll("[data-sc]")].forEach(x=>x.classList.toggle("on",x.dataset.sc===$("ct").value))}};
-const renderThumbs=()=>{$("ths").innerHTML=imgs.map((s,i)=>`<span style="position:relative;display:inline-block"><img data-vwf="${i}" src="${s}" style="height:90px;border-radius:8px;display:block"><button type="button" data-rm="${i}" style="position:absolute;top:2px;right:2px;padding:2px 9px">×</button></span>`).join("")};
+const renderThumbs=()=>{imgs=imgs.filter(s=>typeof s==="string"&&/^data:image\//.test(s));$("ths").innerHTML=imgs.map((s,i)=>`<span style="position:relative;display:inline-block;width:90px;height:90px;border-radius:8px;overflow:hidden;background:var(--line)"><img data-vwf="${i}" src="${s}" onerror="this.style.display='none'" style="width:90px;height:90px;object-fit:cover;display:block"><button type="button" data-rm="${i}" aria-label="Remove photo" style="position:absolute;top:2px;right:2px;padding:2px 7px;line-height:1;font-size:14px">×</button></span>`).join("")};
 $("ths").onclick=e=>{const im=e.target.closest("[data-vwf]");if(im){openViewer(imgs,+im.dataset.vwf);return}const b=e.target.closest("[data-rm]");if(!b)return;const i=+b.dataset.rm;imgs.splice(i,1);bigs.splice(i,1);img=imgs[0]||"";big=bigs[bigs.length-1]||"";renderThumbs()};renderThumbs();
 const rowV=(l,p)=>`<div class="row" data-vr style="align-items:center"><input data-vl placeholder="Size, e.g. King" value="${esc(l||"")}"><input data-vp type="number" inputmode="decimal" placeholder="Price" value="${p===undefined?"":p}"><button type="button" class="ghost" data-vx style="flex:none">×</button></div>`;
 (it.variants||[]).forEach(v=>$("vl").insertAdjacentHTML("beforeend",rowV(v.label,v.price)));
@@ -443,7 +445,7 @@ $("pn").querySelectorAll("[data-vi]").forEach(x=>x.onclick=()=>showItem(it,+x.da
 $("stg").onchange=e=>setStarter(e.target.checked);
 function countUp(el,to){if(!el||!(to>0))return;const t0=performance.now(),d=550;const step=t=>{const k=Math.min(1,(t-t0)/d),e=1-Math.pow(1-k,3);el.textContent=money(k<1?to*e:to);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest("button");if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=document.createElement("span"),d=Math.max(r.width,r.height);if(getComputedStyle(b).position==="static")b.style.position="relative";b.style.overflow="hidden";s.className="rip";s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),560)});
-const APP_V="2026-12-16 b";
+const APP_V="2026-12-18 b";
 try{if(localStorage.getItem("pb-anim")==="0")document.documentElement.classList.add("noanim")}catch(e){}
 async function pwHash(s){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pb:"+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return "x"+btoa(unescape(encodeURIComponent(s)))}}
 async function getPw(){try{return (await req(tx("meta").get("pwHash")))||""}catch(e){return ""}}
@@ -633,6 +635,7 @@ $("lcl").onclick=()=>{on.clear();paint()};$("lx").onclick=()=>{$("lens").style.d
 $("lens").style.display="flex";paint()}
 if(!window.claude)smp=aiKey?{json:aiJson}:{json:ocrJson,local:true};
 load().then(()=>{try{const c=JSON.parse(localStorage.getItem("pb-fb")||"null")||FB_DEFAULT;if(c&&c.projectId&&!window.claude)cloudInit(c).catch(e=>toast("Shared catalog: "+(e.message||e)))}catch(e){}});
+const toTop=$("toTop");if(toTop){addEventListener("scroll",()=>{toTop.style.display=scrollY>260?"flex":"none"},{passive:true});toTop.onclick=()=>scrollTo({top:0,behavior:"smooth"})}
 setTimeout(()=>{if(!userName)askName()},900);
 </script>
 </body>
