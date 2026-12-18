@@ -1,5 +1,5 @@
 // Network-first: always fetch the newest app when online, fall back to the saved copy offline.
-const CACHE = "pricebook-2026-12-18-b";
+const CACHE = "pricebook-2026-12-15-c";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
